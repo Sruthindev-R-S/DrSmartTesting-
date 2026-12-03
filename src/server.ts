@@ -11,6 +11,7 @@ import userBookingRoutes from "./routes/booking.user.js";
 import bookingFindRoutes from "./routes/booking.find.js";
 import profileAddRoutes from "./routes/profile.add.js";
 import findProfileRoutes from "./routes/find.profile.js";
+import whatsappWebhookRoutes from "./routes/whatsapp.webhook.js";
 
 const PORT = process.env.PORT || 3000;
 
@@ -25,6 +26,7 @@ app.use("/user", userBookingRoutes);
 app.use("/user", bookingFindRoutes);
 app.use("/user", profileAddRoutes);
 app.use("/user", findProfileRoutes);
+app.use("/webhooks/whatsapp", whatsappWebhookRoutes);
 
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
