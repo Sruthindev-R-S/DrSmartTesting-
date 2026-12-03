@@ -1,0 +1,250 @@
+================================================================================
+                    DRSMART BACKEND - ENDPOINT CHANGES SUMMARY
+================================================================================
+Date: 2026-11-27
+Description: Summary of all fixes, architectural corrections, and new features
+             implemented across the API endpoints and database schema.
+
+================================================================================
+1. OVERVIEW OF KEY CHANGES
+================================================================================
+1. Token Number Implementation:
+   - Added `token_number` field to the `bookings` database table and Prisma model.
+   - Implemented `GenerateBookingToken` in `src/utils/token.booking.ts` to assign
+     sequential token numbers (1, 2, 3...) per doctor for each booking date.
+   - Both Guest and User booking creation endpoints now automatically generate
+     and persist `token_number`.
+   - All booking retrieval endpoints now return `token_number` in booking objects.
+
+2. Database Schema & Migration Fixes:
+   - Renamed legacy column `doctor_age` to `patient_age` in PostgreSQL `bookings`.
+   - Added `name` column to the `user` table in PostgreSQL and Prisma schema.
+   - Added `token_number` (INTEGER NOT NULL DEFAULT 1) to PostgreSQL `bookings`.
+
+3. Route Mounting & Architecture Fixes:
+   - Mounted previously unmounted routes in `src/server.ts`:
+     * POST /dr/login
+     * POST /user/login
+     * POST /user/booking
+     * POST /user/profile
+     * GET  /user/profile
+   - Fixed `src/routes/dr.login.ts` which incorrectly queried `prisma.user` instead
+     of `prisma.doctor`.
+   - Fixed `src/routes/profile.add.ts` and `src/routes/find.profile.ts` which had
+     schema mismatches and incorrect model targets.
+
+
+================================================================================
+2. DETAILED ENDPOINT CHANGES
+================================================================================
+
+--------------------------------------------------------------------------------
+A. POST /guest/guest-booking (src/routes/guest.booking.ts)
+--------------------------------------------------------------------------------
+Previous Issues:
+  - Database schema had `doctor_age` instead of `patient_age`, throwing 500 error.
+  - No `token_number` existed or was assigned.
+
+Changes Made:
+  - Renamed database column to `patient_age`.
+  - Added token generation via `GenerateBookingToken(doctor_id, booking_date)`.
+  - Stored `token_number` in the database record.
+  - Returns `token_number` inside the response `booking` object.
+
+Request Body:
+{
+  "patient_name": "John Doe",
+  "booking_type": "guest",
+  "doctor_name": "Dr. Sarah Johnson",
+  "doctor_id": "1",
+  "patient_age": 42,
+  "booking_date": "2026-12-05",
+  "booking_time": "11:00 AM",
+  "patient_phone": "9495610501"
+}
+
+Response (201 Created):
+{
+  "message": "Booking created successfully",
+  "booking": {
+    "id": 10,
+    "patient_name": "John Doe",
+    "booking_type": "guest",
+    "doctor_name": "Dr. Sarah Johnson",
+    "booking_date": "2026-12-05",
+    "patient_age": 42,
+    "booking_time": "11:00 AM",
+    "patient_phone": "9495610501",
+    "doctor_id": "1",
+    "token_number": 1
+  }
+}
+
+
+--------------------------------------------------------------------------------
+B. POST /user/booking (src/routes/booking.user.ts)
+--------------------------------------------------------------------------------
+Previous Issues:
+  - Route was not mounted in `src/server.ts`.
+  - Missing `booking_type` property causing TypeScript compiler error TS2322.
+  - No `token_number` was generated or assigned.
+
+Changes Made:
+  - Mounted route in `src/server.ts` under `/user` (`POST /user/booking`).
+  - Added optional `booking_type` parameter (defaults to "user").
+  - Added token generation via `GenerateBookingToken(doctor_id, booking_date)`.
+  - Stored `token_number` in the database record.
+  - Returns `token_number` inside the response `booking` object.
+
+Request Body:
+{
+  "patient_name": "Bob Smith",
+  "booking_type": "user",
+  "doctor_name": "Dr. Sarah Johnson",
+  "doctor_id": "1",
+  "patient_age": 10,
+  "booking_date": "2026-12-06",
+  "booking_time": "10:00 AM",
+  "patient_phone": "9876543211"
+}
+
+Response (201 Created):
+{
+  "message": "Booking created successfully",
+  "booking": {
+    "id": 12,
+    "patient_name": "Bob Smith",
+    "booking_type": "user",
+    "doctor_name": "Dr. Sarah Johnson",
+    "booking_date": "2026-12-06",
+    "patient_age": 10,
+    "booking_time": "10:00 AM",
+    "patient_phone": "9876543211",
+    "doctor_id": "1",
+    "token_number": 1
+  }
+}
+
+
+--------------------------------------------------------------------------------
+C. GET /user/booking (src/routes/booking.find.ts)
+--------------------------------------------------------------------------------
+Previous Issues:
+  - Did not return `token_number` because column was missing.
+  - Only supported querying by `patient_phone`.
+
+Changes Made:
+  - Now returns `token_number` in every booking object.
+  - Now supports querying by `patient_phone` OR `doctor_id`.
+
+Example Request 1:
+  GET /user/booking?patient_phone=9876543211
+
+Example Request 2:
+  GET /user/booking?doctor_id=1
+
+Response (200 OK):
+[
+  {
+    "id": 12,
+    "patient_name": "Bob Smith",
+    "booking_type": "user",
+    "doctor_name": "Dr. Sarah Johnson",
+    "booking_date": "2026-12-06",
+    "patient_age": 10,
+    "booking_time": "10:00 AM",
+    "patient_phone": "9876543211",
+    "doctor_id": "1",
+    "token_number": 1
+  }
+]
+
+
+--------------------------------------------------------------------------------
+D. POST /user/register (src/routes/user.registration.ts)
+--------------------------------------------------------------------------------
+Previous Issues:
+  - Handler passed `name` to `prisma.user.create`, but `user` table did not have
+    a `name` column, throwing runtime Prisma exception: "Unknown argument name".
+  - Did not check duplicate `phone_number`, causing unhandled 500 crashes.
+  - Did not return user details in response.
+
+Changes Made:
+  - Added `name String @default("")` to `model user` in database and Prisma schema.
+  - Updated existence check to test `OR: [{ email }, { phone_number }]`.
+  - Returns `201 Created` with created user info (`id`, `name`, `email`, `phone_number`, `age`).
+
+
+--------------------------------------------------------------------------------
+E. POST /dr/login (src/routes/dr.login.ts)
+--------------------------------------------------------------------------------
+Previous Issues:
+  - Was not mounted in `src/server.ts`.
+  - Implementation queried `prisma.user` instead of `prisma.doctor`.
+  - Attempted `findUnique({ where: { email, phone_number } })` without composite index.
+
+Changes Made:
+  - Mounted route under `/dr` (`POST /dr/login`).
+  - Corrected query to `prisma.doctor.findFirst` matching email (and optional phone).
+  - Validates Argon2 password hash against `doctor.password`.
+  - Returns `200 OK` with doctor payload (`id`, `name`, `email`, `phone_number`, `verified`).
+
+
+--------------------------------------------------------------------------------
+F. POST /user/login (src/routes/user.login.ts)
+--------------------------------------------------------------------------------
+Previous Issues:
+  - Was not mounted in `src/server.ts`.
+  - Required both email and phone in strict equality.
+
+Changes Made:
+  - Mounted route under `/user` (`POST /user/login`).
+  - Updated to `prisma.user.findFirst` matching email (with optional phone).
+  - Validates Argon2 password hash.
+  - Returns `200 OK` with user payload (`id`, `name`, `email`, `phone_number`, `age`).
+
+
+--------------------------------------------------------------------------------
+G. POST /user/profile & GET /user/profile (profile.add.ts / find.profile.ts)
+--------------------------------------------------------------------------------
+Previous Issues:
+  - Neither route was mounted in `src/server.ts`.
+  - `profile.add.ts` expected `gender` and `address` which do not exist on `model profile`.
+  - `find.profile.ts` was pointing to `router.get("/booking")` and querying `prisma.bookings`
+    with `where: { owner_email }` (which bookings table did not have), causing TS compiler error.
+
+Changes Made:
+  - Mounted both under `/user` (`POST /user/profile` and `GET /user/profile`).
+  - `profile.add.ts` aligns with database fields: `owner_email`, `profile_name`, `profile_age`,
+    `profile_phone`, with convenient fallback mappings (`email`, `name`, `age`, `phone_number`).
+  - `find.profile.ts` corrected to route `GET /profile` and queries `prisma.profile.findMany`.
+
+
+================================================================================
+3. TOKEN GENERATION MECHANISM (src/utils/token.booking.ts)
+================================================================================
+Function Signature:
+  GenerateBookingToken(doctorId: string, bookingDate?: string): Promise<number>
+
+How it Works:
+  1. Queries the `bookings` table for the latest booking matching `doctor_id` and
+     the specific `booking_date`.
+  2. Orders existing records by `token_number` in descending order.
+  3. If no prior bookings exist for that doctor on that date, returns 1.
+  4. If bookings already exist, returns `latestToken.token_number + 1`.
+  5. Sequential per doctor per day ensures independent daily queues for each doctor.
+
+
+================================================================================
+4. DATABASE MIGRATIONS APPLIED
+================================================================================
+1. `20261126235200_rename_doctor_age_to_patient_age`:
+   ALTER TABLE "bookings" RENAME COLUMN "doctor_age" TO "patient_age";
+
+2. `20261127001000_add_name_to_user`:
+   ALTER TABLE "user" ADD COLUMN "name" TEXT NOT NULL DEFAULT '';
+
+3. `20261127004700_add_token_number_to_bookings`:
+   ALTER TABLE "bookings" ADD COLUMN "token_number" INTEGER NOT NULL DEFAULT 1;
+
+================================================================================

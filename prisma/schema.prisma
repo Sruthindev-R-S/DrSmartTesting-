@@ -1,0 +1,60 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Doctor {
+  id                   Int      @id @default(autoincrement())
+  name                 String
+  password             String
+  email                String   @unique
+  phone_number         String   @unique
+  medical_qualifications Json
+  available_days       Json
+  consultation_time    Json
+  verified             Boolean @default(false)
+}
+
+model otp {
+  id                   Int      @id @default(autoincrement()) 
+  otp String
+  name String
+  email String
+  doctor_id String
+}
+
+model bookings {
+  id Int @id @default(autoincrement())
+  patient_name String
+  booking_type String
+  doctor_name String 
+  booking_date String
+  patient_age Int
+  booking_time String
+  patient_phone String
+  doctor_id String
+  token_number Int @default(1)
+  status Boolean @default(false)
+}
+model user {
+  id Int @id @default(autoincrement())
+  name String @default("")
+  email String @unique
+  password String @unique
+  phone_number String @unique
+  age Int 
+}
+
+
+model profile{
+  id Int @id @default(autoincrement())
+  owner_email String 
+  profile_name String
+  profile_age Int
+  profile_phone String
+
+}

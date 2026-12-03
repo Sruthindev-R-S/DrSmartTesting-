@@ -1,0 +1,597 @@
+================================================================================
+                       DRSMART BACKEND API DOCUMENTATION
+================================================================================
+
+Base URL: http://localhost:3000
+Content-Type: application/json
+
+================================================================================
+                                DOCTOR ENDPOINTS
+================================================================================
+
+--------------------------------------------------------------------------------
+1. DOCTOR REGISTRATION
+--------------------------------------------------------------------------------
+Endpoint: POST /dr/register
+File: src/routes/dr.register.ts
+Description:
+  Registers a new doctor in the database. Hashes the password using Argon2,
+  generates a 4-digit verification OTP, stores the hashed OTP in the database,
+  and sends a verification email to the doctor's email address. Checks for
+  existing doctors by email or phone number.
+
+Headers:
+  Content-Type: application/json
+
+Request Body Fields:
+  - name (string, required): Full name of the doctor
+  - email (string, required): Unique email address
+  - password (string, required): Plain text password (hashed before saving)
+  - phone_number (string, required): Unique phone number
+  - medical_qualifications (array of strings, optional): List of doctor's qualifications (fallback: medical_qualification)
+  - available_days (array of strings, required): Days available for consultation
+  - consultation_time (string, optional): Time window for consultations (fallback: conslutation_time)
+
+Example Request Body:
+{
+  "name": "Dr. Sarah Johnson",
+  "email": "sarah.johnson@example.com",
+  "password": "StrongPassword123!",
+  "phone_number": "+1234567890",
+  "medical_qualifications": ["MBBS", "MD - Cardiology"],
+  "available_days": ["Monday", "Wednesday", "Friday"],
+  "consultation_time": "10:00 AM - 02:00 PM"
+}
+
+Responses:
+  - 201 Created
+    {
+      "message": "verification email sent successfully"
+    }
+
+  - 400 Bad Request (Missing required fields or doctor already exists)
+    {
+      "message": "Missing required fields"
+    }
+    OR
+    {
+      "message": "Doctor already exists"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+
+
+--------------------------------------------------------------------------------
+2. DOCTOR EMAIL VERIFICATION (VERIFY OTP)
+--------------------------------------------------------------------------------
+Endpoint: POST /dr/verify-email
+File: src/routes/dr.emailverification.ts
+Description:
+  Verifies a registered doctor's email using the 4-digit OTP sent to their inbox.
+  Checks the database for the latest OTP record matching the email, hashes the
+  incoming OTP, compares it, and if valid, updates the doctor's `verified`
+  status to `true` and cleans up the OTP record.
+
+Headers:
+  Content-Type: application/json
+
+Request Body Fields:
+  - email (string, required): Doctor's registered email address
+  - otp (string, required): 4-digit OTP code received in email
+
+Example Request Body:
+{
+  "email": "sarah.johnson@example.com",
+  "otp": "4829"
+}
+
+Responses:
+  - 200 OK
+    {
+      "message": "Doctor verified successfully",
+      "verified": true
+    }
+
+  - 400 Bad Request (Invalid OTP or missing fields)
+    {
+      "message": "invalid otp"
+    }
+
+  - 404 Not Found (Doctor record not found)
+    {
+      "message": "Doctor not found"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+
+
+--------------------------------------------------------------------------------
+3. DOCTOR LOGIN
+--------------------------------------------------------------------------------
+Endpoint: POST /dr/login
+File: src/routes/dr.login.ts
+Description:
+  Authenticates a doctor using their email and password (with optional phone number
+  verification). Verifies the password hash using Argon2 and returns doctor details.
+
+Headers:
+  Content-Type: application/json
+
+Request Body Fields:
+  - email (string, required): Registered doctor email address
+  - password (string, required): Account password
+  - phone_number (string, optional): Doctor phone number for extra verification
+
+Example Request Body:
+{
+  "email": "sarah.johnson@example.com",
+  "password": "StrongPassword123!"
+}
+
+Responses:
+  - 200 OK
+    {
+      "message": "Login successful",
+      "doctor": {
+        "id": 1,
+        "name": "Dr. Sarah Johnson",
+        "email": "sarah.johnson@example.com",
+        "phone_number": "+1234567890",
+        "verified": true
+      }
+    }
+
+  - 400 Bad Request (Missing email or password)
+    {
+      "message": "Missing required fields"
+    }
+
+  - 401 Unauthorized (Incorrect password)
+    {
+      "message": "Invalid password"
+    }
+
+  - 404 Not Found (Doctor not found)
+    {
+      "message": "Doctor not found"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+
+
+--------------------------------------------------------------------------------
+4. FIND DOCTOR BY PHONE
+--------------------------------------------------------------------------------
+Endpoint: GET /find-doctor
+File: src/routes/find.doctor.ts
+Description:
+  Searches and retrieves a doctor's public profile by their unique phone number.
+
+Query Parameters:
+  - doctor_phone (string, required): Phone number of the doctor
+
+Example Request:
+  GET /find-doctor?doctor_phone=+1234567890
+
+Responses:
+  - 200 OK
+    {
+      "message": "Doctor found successfully",
+      "doctor": {
+        "id": 1,
+        "name": "Dr. Sarah Johnson",
+        "email": "sarah.johnson@example.com",
+        "phone_number": "+1234567890",
+        "medical_qualifications": ["MBBS", "MD - Cardiology"],
+        "available_days": ["Monday", "Wednesday", "Friday"],
+        "consultation_time": "10:00 AM - 02:00 PM",
+        "verified": true
+      }
+    }
+
+  - 400 Bad Request (Missing doctor_phone query parameter)
+    {
+      "message": "Missing doctor_phone query parameter"
+    }
+
+  - 404 Not Found (Doctor not found)
+    {
+      "message": "Doctor not found"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+
+
+================================================================================
+                                GUEST ENDPOINTS
+================================================================================
+
+--------------------------------------------------------------------------------
+5. GUEST BOOKING
+--------------------------------------------------------------------------------
+Endpoint: POST /guest/guest-booking
+File: src/routes/guest.booking.ts
+Description:
+  Creates an appointment booking for a guest patient with a doctor without
+  requiring an authenticated patient account. Automatically generates a sequential
+  daily token number (`token_number`) for the doctor.
+
+Headers:
+  Content-Type: application/json
+
+Request Body Fields:
+  - patient_name (string, required): Name of the patient (fallback: name)
+  - booking_type (string, optional, default: "guest"): Type of booking
+  - doctor_name (string, required): Full name of the doctor
+  - doctor_id (string, required): Unique ID of the doctor
+  - patient_age (number, required): Age of the patient
+  - booking_date (string, required): Date of appointment (e.g., "YYYY-MM-DD")
+  - booking_time (string, required): Slot time of appointment (e.g., "11:00 AM")
+  - patient_phone (string, required): Contact phone number of the patient
+
+Example Request Body:
+{
+  "patient_name": "John Doe",
+  "booking_type": "guest",
+  "doctor_name": "Dr. Sarah Johnson",
+  "doctor_id": "1",
+  "patient_age": 42,
+  "booking_date": "2026-12-05",
+  "booking_time": "11:00 AM",
+  "patient_phone": "9495610501"
+}
+
+Responses:
+  - 201 Created
+    {
+      "message": "Booking created successfully",
+      "booking": {
+        "id": 1,
+        "patient_name": "John Doe",
+        "booking_type": "guest",
+        "doctor_name": "Dr. Sarah Johnson",
+        "booking_date": "2026-12-05",
+        "patient_age": 42,
+        "booking_time": "11:00 AM",
+        "patient_phone": "9495610501",
+        "doctor_id": "1",
+        "token_number": 1
+      }
+    }
+
+  - 400 Bad Request (Missing required fields)
+    {
+      "message": "Missing required fields"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+
+
+================================================================================
+                                USER ENDPOINTS
+================================================================================
+
+--------------------------------------------------------------------------------
+6. USER REGISTRATION
+--------------------------------------------------------------------------------
+Endpoint: POST /user/register
+File: src/routes/user.registration.ts
+Description:
+  Registers a new patient/user account. Hashes password using Argon2 and creates
+  the user record in the database. Checks for existing users by email or phone.
+
+Headers:
+  Content-Type: application/json
+
+Request Body Fields:
+  - name (string, required): Full name of the user
+  - email (string, required): Unique email address
+  - password (string, required): Plain text password (hashed before saving)
+  - phone_number (string, required): Unique phone number
+  - age (number, required): Age of the user
+
+Example Request Body:
+{
+  "name": "Alice Smith",
+  "email": "alice.smith@example.com",
+  "password": "UserSecurePassword123!",
+  "phone_number": "9876543210",
+  "age": 28
+}
+
+Responses:
+  - 201 Created
+    {
+      "message": "User registered successfully",
+      "user": {
+        "id": 1,
+        "name": "Alice Smith",
+        "email": "alice.smith@example.com",
+        "phone_number": "9876543210",
+        "age": 28
+      }
+    }
+
+  - 400 Bad Request (Missing fields or user already exists)
+    {
+      "message": "Missing required fields"
+    }
+    OR
+    {
+      "message": "User already exists"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+
+
+--------------------------------------------------------------------------------
+7. USER LOGIN
+--------------------------------------------------------------------------------
+Endpoint: POST /user/login
+File: src/routes/user.login.ts
+Description:
+  Authenticates a registered user using their email and password (with optional
+  phone number verification). Verifies password hash using Argon2.
+
+Headers:
+  Content-Type: application/json
+
+Request Body Fields:
+  - email (string, required): User email address
+  - password (string, required): Account password
+  - phone_number (string, optional): User phone number for extra verification
+
+Example Request Body:
+{
+  "email": "alice.smith@example.com",
+  "password": "UserSecurePassword123!"
+}
+
+Responses:
+  - 200 OK
+    {
+      "message": "Login successful",
+      "user": {
+        "id": 1,
+        "name": "Alice Smith",
+        "email": "alice.smith@example.com",
+        "phone_number": "9876543210",
+        "age": 28
+      }
+    }
+
+  - 400 Bad Request (Missing email or password)
+    {
+      "message": "Missing required fields"
+    }
+
+  - 401 Unauthorized (Incorrect password)
+    {
+      "message": "Invalid password"
+    }
+
+  - 404 Not Found (User not found)
+    {
+      "message": "User not found"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+
+
+--------------------------------------------------------------------------------
+8. USER APPOINTMENT BOOKING
+--------------------------------------------------------------------------------
+Endpoint: POST /user/booking
+File: src/routes/booking.user.ts
+Description:
+  Creates an appointment booking for a registered user or a patient profile
+  under the user account. Automatically generates a sequential daily token number
+  (`token_number`) for the doctor.
+
+Headers:
+  Content-Type: application/json
+
+Request Body Fields:
+  - patient_name (string, required): Name of the patient
+  - booking_type (string, optional, default: "user"): Type of booking
+  - doctor_name (string, required): Name of the doctor
+  - doctor_id (string, required): Doctor ID
+  - patient_age (number, required): Age of the patient
+  - booking_date (string, required): Date of appointment (e.g., "YYYY-MM-DD")
+  - booking_time (string, required): Time slot (e.g., "10:00 AM")
+  - patient_phone (string, required): Contact phone number of the patient
+
+Example Request Body:
+{
+  "patient_name": "Bob Smith",
+  "booking_type": "user",
+  "doctor_name": "Dr. Sarah Johnson",
+  "doctor_id": "1",
+  "patient_age": 10,
+  "booking_date": "2026-12-06",
+  "booking_time": "10:00 AM",
+  "patient_phone": "9876543211"
+}
+
+Responses:
+  - 201 Created
+    {
+      "message": "Booking created successfully",
+      "booking": {
+        "id": 5,
+        "patient_name": "Bob Smith",
+        "booking_type": "user",
+        "doctor_name": "Dr. Sarah Johnson",
+        "booking_date": "2026-12-06",
+        "patient_age": 10,
+        "booking_time": "10:00 AM",
+        "patient_phone": "9876543211",
+        "doctor_id": "1",
+        "token_number": 1
+      }
+    }
+
+  - 400 Bad Request (Missing required fields)
+    {
+      "message": "Missing required fields"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+
+
+--------------------------------------------------------------------------------
+9. FIND BOOKINGS BY PATIENT PHONE OR DOCTOR ID
+--------------------------------------------------------------------------------
+Endpoint: GET /user/booking
+File: src/routes/booking.find.ts
+Description:
+  Retrieves all appointments/bookings associated with a patient's phone number
+  or a doctor's ID. Returns all booking fields including the assigned `token_number`.
+
+Query Parameters:
+  - patient_phone (string, optional): Phone number of the patient
+  - doctor_id (string, optional): Doctor ID
+
+Example Request:
+  GET /user/booking?patient_phone=9876543211
+  OR
+  GET /user/booking?doctor_id=1
+
+Responses:
+  - 200 OK
+    [
+      {
+        "id": 5,
+        "patient_name": "Bob Smith",
+        "booking_type": "user",
+        "doctor_name": "Dr. Sarah Johnson",
+        "booking_date": "2026-12-06",
+        "patient_age": 10,
+        "booking_time": "10:00 AM",
+        "patient_phone": "9876543211",
+        "doctor_id": "1",
+        "token_number": 1
+      }
+    ]
+
+  - 400 Bad Request (Missing patient_phone or doctor_id query parameter)
+    {
+      "message": "Missing required query parameter: patient_phone or doctor_id"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+
+
+--------------------------------------------------------------------------------
+10. ADD PATIENT PROFILE
+--------------------------------------------------------------------------------
+Endpoint: POST /user/profile
+File: src/routes/profile.add.ts
+Description:
+  Adds a dependent patient profile (e.g., family member, child) under the registered
+  user's email account.
+
+Headers:
+  Content-Type: application/json
+
+Request Body Fields:
+  - owner_email (string, required): Email of the registered account holder (fallback: email)
+  - profile_name (string, required): Full name of the patient profile (fallback: name)
+  - profile_age (number, required): Age of the patient profile (fallback: age)
+  - profile_phone (string, required): Contact phone number for the profile (fallback: phone_number)
+
+Example Request Body:
+{
+  "owner_email": "alice.smith@example.com",
+  "profile_name": "Bob Smith",
+  "profile_age": 10,
+  "profile_phone": "9876543211"
+}
+
+Responses:
+  - 201 Created
+    {
+      "message": "Profile created successfully",
+      "profile": {
+        "id": 1,
+        "owner_email": "alice.smith@example.com",
+        "profile_name": "Bob Smith",
+        "profile_age": 10,
+        "profile_phone": "9876543211"
+      }
+    }
+
+  - 400 Bad Request (Missing required fields)
+    {
+      "message": "Missing required fields"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+
+
+--------------------------------------------------------------------------------
+11. FIND PROFILES BY OWNER EMAIL
+--------------------------------------------------------------------------------
+Endpoint: GET /user/profile
+File: src/routes/find.profile.ts
+Description:
+  Retrieves all patient profiles belonging to a user account identified by owner_email.
+
+Query Parameters:
+  - owner_email (string, required): Registered user email (fallback: email)
+
+Example Request:
+  GET /user/profile?owner_email=alice.smith@example.com
+
+Responses:
+  - 200 OK
+    [
+      {
+        "id": 1,
+        "owner_email": "alice.smith@example.com",
+        "profile_name": "Bob Smith",
+        "profile_age": 10,
+        "profile_phone": "9876543211"
+      }
+    ]
+
+  - 400 Bad Request (Missing owner_email query parameter)
+    {
+      "message": "Missing required field: owner_email"
+    }
+
+  - 500 Internal Server Error
+    {
+      "message": "Internal server error"
+    }
+================================================================================
