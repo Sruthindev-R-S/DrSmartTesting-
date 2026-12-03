@@ -1,19 +1,15 @@
 import { Router, Request, Response } from "express";
-import { prisma } from "../config/prisma.js";
-import { GenerateBookingToken } from "../utils/token.booking.js";
+import { Book } from "../controllers/Booking.js";
 
 const router = Router();
 
 interface GuestBookingRequestBody {
     name?: string;
     patient_name?: string;
-    booking_type?: string;
-    doctor_name: string;
     booking_date: string;
-    patient_age: number;
     booking_time: string;
     patient_phone: string;
-    doctor_id: string;
+    doctor_phone: string;
 }
 
 router.post("/guest-booking", async (req: Request, res: Response) => {
@@ -21,49 +17,34 @@ router.post("/guest-booking", async (req: Request, res: Response) => {
         const {
             name,
             patient_name,
-            booking_type = "guest",
-            doctor_name,
             booking_date,
-            patient_age,
             booking_time,
             patient_phone,
-            doctor_id
+            doctor_phone
         }: GuestBookingRequestBody = req.body;
 
         const resolvedPatientName = patient_name || name;
 
         if (
             !resolvedPatientName ||
-            !doctor_name ||
             !booking_date ||
-            patient_age === undefined ||
-            patient_age === null ||
-            isNaN(Number(patient_age)) ||
             !booking_time ||
             !patient_phone ||
-            !doctor_id
+            !doctor_phone
         ) {
             return res.status(400).json({ message: "Missing required fields" });
         }
 
-        const token_number = await GenerateBookingToken(String(doctor_id), String(booking_date), String(booking_time));
-
-        const newBooking = await prisma.bookings.create({
-            data: {
-                patient_name: resolvedPatientName,
-                booking_type,
-                doctor_name,
-                booking_date,
-                patient_age: Number(patient_age),
-                booking_time,
-                patient_phone,
-                doctor_id: String(doctor_id),
-                token_number
-            }
-        });
+        const newBooking = await Book(doctor_phone, resolvedPatientName, booking_date, booking_time, patient_phone);
 
         return res.status(201).json({ message: "Booking created successfully", booking: newBooking });
     } catch (error) {
+        if (error instanceof Error && error.message === "Doctor not found") {
+            return res.status(404).json({ message: error.message });
+        }
+        if (error instanceof Error && error.message === "No booking slots available") {
+            return res.status(409).json({ message: error.message });
+        }
         console.error(error);
         return res.status(500).json({ message: "Internal server error" });
     }

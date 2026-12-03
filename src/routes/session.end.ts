@@ -5,16 +5,16 @@ const router = Router();
 
 router.post("/session-end", async (req: Request, res: Response) => {
     try{
-        const { doctor_id,date, time } = req.body;
-        if(!doctor_id || !date || !time){
+        const { doctor_phone, booking_date, booking_time } = req.body;
+        if(!doctor_phone || !booking_date || !booking_time){
             return res.status(400).json({ message: "Missing required fields" });
         }
 
         const booking = await prisma.bookings.findFirst({
             where: {
-                doctor_id: String(doctor_id),
-                booking_date: String(date),
-                booking_time: String(time)
+                doctor_phone: String(doctor_phone),
+                booking_date: String(booking_date),
+                booking_time: String(booking_time)
             }
         });
 

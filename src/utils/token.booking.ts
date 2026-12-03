@@ -1,22 +1,17 @@
 import { prisma } from "../config/prisma.js";
 
-export async function GenerateBookingToken(doctorId: string, bookingDate?: string, bookingTime?: string): Promise<number> {
-    const where: { doctor_id: string; booking_date?: string; booking_time?: string } = {
-        doctor_id: String(doctorId),
+export async function GenerateBookingToken(doctorPhone: string, bookingDate?: string, bookingTime?: string): Promise<number> {
+    const where: { doctor_phone: string; booking_date?: string; booking_time?: string } = {
+        doctor_phone: doctorPhone,
     };
     if (bookingDate && bookingTime) {
         where.booking_date = String(bookingDate);
         where.booking_time = String(bookingTime);
     }
 
-    const latestToken = await prisma.bookings.findFirst({
+    const existingBookings = await prisma.bookings.count({
         where,
-        orderBy: { token_number: "desc" },
     });
 
-    if (!latestToken || typeof latestToken.token_number !== "number") {
-        return 1;
-    }
-
-    return latestToken.token_number + 1;
+    return existingBookings + 1;
 }

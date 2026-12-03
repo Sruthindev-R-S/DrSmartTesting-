@@ -18,15 +18,16 @@ const PORT = process.env.PORT || 3000;
 app.use("/dr", registerRoutes);
 app.use("/dr", emailVerificationRoutes);
 app.use("/dr", drLoginRoutes);
-app.use("/guest", guestBookingRoutes);
-app.use("/", findDoctorRoutes);
-app.use("/user", userRoutes);
-app.use("/user", userLoginRoutes);
-app.use("/user", userBookingRoutes);
-app.use("/user", bookingFindRoutes);
-app.use("/user", profileAddRoutes);
-app.use("/user", findProfileRoutes);
+//app.use("/guest", guestBookingRoutes);
+//app.use("/", findDoctorRoutes);
+// app.use("/user", userRoutes);
+// app.use("/user", userLoginRoutes);
+// app.use("/user", userBookingRoutes);
+// app.use("/user", bookingFindRoutes);
+// app.use("/user", profileAddRoutes);
+// app.use("/user", findProfileRoutes);
 app.use("/webhooks/whatsapp", whatsappWebhookRoutes);
+
 
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);

@@ -17,6 +17,7 @@ model Doctor {
   available_days       Json
   consultation_time    Json
   verified             Boolean @default(false)
+  count                Int      @default(0)
 }
 
 model otp {
@@ -29,16 +30,12 @@ model otp {
 
 model bookings {
   id Int @id @default(autoincrement())
-  patient_name String
-  booking_type String
-  doctor_name String 
+  patient_name String 
   booking_date String
-  patient_age Int
   booking_time String
   patient_phone String
-  doctor_id String
-  token_number Int @default(1)
-  status Boolean @default(false)
+  doctor_phone String
+  limit Int 
 }
 model user {
   id Int @id @default(autoincrement())

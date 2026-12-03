@@ -83,7 +83,8 @@ export const DoctorScalarFieldEnum = {
   medical_qualifications: 'medical_qualifications',
   available_days: 'available_days',
   consultation_time: 'consultation_time',
-  verified: 'verified'
+  verified: 'verified',
+  count: 'count'
 } as const
 
 export type DoctorScalarFieldEnum = (typeof DoctorScalarFieldEnum)[keyof typeof DoctorScalarFieldEnum]
@@ -103,15 +104,11 @@ export type OtpScalarFieldEnum = (typeof OtpScalarFieldEnum)[keyof typeof OtpSca
 export const BookingsScalarFieldEnum = {
   id: 'id',
   patient_name: 'patient_name',
-  booking_type: 'booking_type',
-  doctor_name: 'doctor_name',
   booking_date: 'booking_date',
-  patient_age: 'patient_age',
   booking_time: 'booking_time',
   patient_phone: 'patient_phone',
-  doctor_id: 'doctor_id',
-  token_number: 'token_number',
-  status: 'status'
+  doctor_phone: 'doctor_phone',
+  limit: 'limit'
 } as const
 
 export type BookingsScalarFieldEnum = (typeof BookingsScalarFieldEnum)[keyof typeof BookingsScalarFieldEnum]

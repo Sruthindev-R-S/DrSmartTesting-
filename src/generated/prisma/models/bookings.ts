@@ -28,112 +28,84 @@ export type AggregateBookings = {
 
 export type BookingsAvgAggregateOutputType = {
   id: number | null
-  patient_age: number | null
-  token_number: number | null
+  limit: number | null
 }
 
 export type BookingsSumAggregateOutputType = {
   id: number | null
-  patient_age: number | null
-  token_number: number | null
+  limit: number | null
 }
 
 export type BookingsMinAggregateOutputType = {
   id: number | null
   patient_name: string | null
-  booking_type: string | null
-  doctor_name: string | null
   booking_date: string | null
-  patient_age: number | null
   booking_time: string | null
   patient_phone: string | null
-  doctor_id: string | null
-  token_number: number | null
-  status: boolean | null
+  doctor_phone: string | null
+  limit: number | null
 }
 
 export type BookingsMaxAggregateOutputType = {
   id: number | null
   patient_name: string | null
-  booking_type: string | null
-  doctor_name: string | null
   booking_date: string | null
-  patient_age: number | null
   booking_time: string | null
   patient_phone: string | null
-  doctor_id: string | null
-  token_number: number | null
-  status: boolean | null
+  doctor_phone: string | null
+  limit: number | null
 }
 
 export type BookingsCountAggregateOutputType = {
   id: number
   patient_name: number
-  booking_type: number
-  doctor_name: number
   booking_date: number
-  patient_age: number
   booking_time: number
   patient_phone: number
-  doctor_id: number
-  token_number: number
-  status: number
+  doctor_phone: number
+  limit: number
   _all: number
 }
 
 
 export type BookingsAvgAggregateInputType = {
   id?: true
-  patient_age?: true
-  token_number?: true
+  limit?: true
 }
 
 export type BookingsSumAggregateInputType = {
   id?: true
-  patient_age?: true
-  token_number?: true
+  limit?: true
 }
 
 export type BookingsMinAggregateInputType = {
   id?: true
   patient_name?: true
-  booking_type?: true
-  doctor_name?: true
   booking_date?: true
-  patient_age?: true
   booking_time?: true
   patient_phone?: true
-  doctor_id?: true
-  token_number?: true
-  status?: true
+  doctor_phone?: true
+  limit?: true
 }
 
 export type BookingsMaxAggregateInputType = {
   id?: true
   patient_name?: true
-  booking_type?: true
-  doctor_name?: true
   booking_date?: true
-  patient_age?: true
   booking_time?: true
   patient_phone?: true
-  doctor_id?: true
-  token_number?: true
-  status?: true
+  doctor_phone?: true
+  limit?: true
 }
 
 export type BookingsCountAggregateInputType = {
   id?: true
   patient_name?: true
-  booking_type?: true
-  doctor_name?: true
   booking_date?: true
-  patient_age?: true
   booking_time?: true
   patient_phone?: true
-  doctor_id?: true
-  token_number?: true
-  status?: true
+  doctor_phone?: true
+  limit?: true
   _all?: true
 }
 
@@ -226,15 +198,11 @@ export type bookingsGroupByArgs<ExtArgs extends runtime.Types.Extensions.Interna
 export type BookingsGroupByOutputType = {
   id: number
   patient_name: string
-  booking_type: string
-  doctor_name: string
   booking_date: string
-  patient_age: number
   booking_time: string
   patient_phone: string
-  doctor_id: string
-  token_number: number
-  status: boolean
+  doctor_phone: string
+  limit: number
   _count: BookingsCountAggregateOutputType | null
   _avg: BookingsAvgAggregateOutputType | null
   _sum: BookingsSumAggregateOutputType | null
@@ -263,29 +231,21 @@ export type bookingsWhereInput = {
   NOT?: Prisma.bookingsWhereInput | Prisma.bookingsWhereInput[]
   id?: Prisma.IntFilter<"bookings"> | number
   patient_name?: Prisma.StringFilter<"bookings"> | string
-  booking_type?: Prisma.StringFilter<"bookings"> | string
-  doctor_name?: Prisma.StringFilter<"bookings"> | string
   booking_date?: Prisma.StringFilter<"bookings"> | string
-  patient_age?: Prisma.IntFilter<"bookings"> | number
   booking_time?: Prisma.StringFilter<"bookings"> | string
   patient_phone?: Prisma.StringFilter<"bookings"> | string
-  doctor_id?: Prisma.StringFilter<"bookings"> | string
-  token_number?: Prisma.IntFilter<"bookings"> | number
-  status?: Prisma.BoolFilter<"bookings"> | boolean
+  doctor_phone?: Prisma.StringFilter<"bookings"> | string
+  limit?: Prisma.IntFilter<"bookings"> | number
 }
 
 export type bookingsOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   patient_name?: Prisma.SortOrder
-  booking_type?: Prisma.SortOrder
-  doctor_name?: Prisma.SortOrder
   booking_date?: Prisma.SortOrder
-  patient_age?: Prisma.SortOrder
   booking_time?: Prisma.SortOrder
   patient_phone?: Prisma.SortOrder
-  doctor_id?: Prisma.SortOrder
-  token_number?: Prisma.SortOrder
-  status?: Prisma.SortOrder
+  doctor_phone?: Prisma.SortOrder
+  limit?: Prisma.SortOrder
 }
 
 export type bookingsWhereUniqueInput = Prisma.AtLeast<{
@@ -294,29 +254,21 @@ export type bookingsWhereUniqueInput = Prisma.AtLeast<{
   OR?: Prisma.bookingsWhereInput[]
   NOT?: Prisma.bookingsWhereInput | Prisma.bookingsWhereInput[]
   patient_name?: Prisma.StringFilter<"bookings"> | string
-  booking_type?: Prisma.StringFilter<"bookings"> | string
-  doctor_name?: Prisma.StringFilter<"bookings"> | string
   booking_date?: Prisma.StringFilter<"bookings"> | string
-  patient_age?: Prisma.IntFilter<"bookings"> | number
   booking_time?: Prisma.StringFilter<"bookings"> | string
   patient_phone?: Prisma.StringFilter<"bookings"> | string
-  doctor_id?: Prisma.StringFilter<"bookings"> | string
-  token_number?: Prisma.IntFilter<"bookings"> | number
-  status?: Prisma.BoolFilter<"bookings"> | boolean
+  doctor_phone?: Prisma.StringFilter<"bookings"> | string
+  limit?: Prisma.IntFilter<"bookings"> | number
 }, "id">
 
 export type bookingsOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   patient_name?: Prisma.SortOrder
-  booking_type?: Prisma.SortOrder
-  doctor_name?: Prisma.SortOrder
   booking_date?: Prisma.SortOrder
-  patient_age?: Prisma.SortOrder
   booking_time?: Prisma.SortOrder
   patient_phone?: Prisma.SortOrder
-  doctor_id?: Prisma.SortOrder
-  token_number?: Prisma.SortOrder
-  status?: Prisma.SortOrder
+  doctor_phone?: Prisma.SortOrder
+  limit?: Prisma.SortOrder
   _count?: Prisma.bookingsCountOrderByAggregateInput
   _avg?: Prisma.bookingsAvgOrderByAggregateInput
   _max?: Prisma.bookingsMaxOrderByAggregateInput
@@ -330,164 +282,118 @@ export type bookingsScalarWhereWithAggregatesInput = {
   NOT?: Prisma.bookingsScalarWhereWithAggregatesInput | Prisma.bookingsScalarWhereWithAggregatesInput[]
   id?: Prisma.IntWithAggregatesFilter<"bookings"> | number
   patient_name?: Prisma.StringWithAggregatesFilter<"bookings"> | string
-  booking_type?: Prisma.StringWithAggregatesFilter<"bookings"> | string
-  doctor_name?: Prisma.StringWithAggregatesFilter<"bookings"> | string
   booking_date?: Prisma.StringWithAggregatesFilter<"bookings"> | string
-  patient_age?: Prisma.IntWithAggregatesFilter<"bookings"> | number
   booking_time?: Prisma.StringWithAggregatesFilter<"bookings"> | string
   patient_phone?: Prisma.StringWithAggregatesFilter<"bookings"> | string
-  doctor_id?: Prisma.StringWithAggregatesFilter<"bookings"> | string
-  token_number?: Prisma.IntWithAggregatesFilter<"bookings"> | number
-  status?: Prisma.BoolWithAggregatesFilter<"bookings"> | boolean
+  doctor_phone?: Prisma.StringWithAggregatesFilter<"bookings"> | string
+  limit?: Prisma.IntWithAggregatesFilter<"bookings"> | number
 }
 
 export type bookingsCreateInput = {
   patient_name: string
-  booking_type: string
-  doctor_name: string
   booking_date: string
-  patient_age: number
   booking_time: string
   patient_phone: string
-  doctor_id: string
-  token_number?: number
-  status?: boolean
+  doctor_phone: string
+  limit: number
 }
 
 export type bookingsUncheckedCreateInput = {
   id?: number
   patient_name: string
-  booking_type: string
-  doctor_name: string
   booking_date: string
-  patient_age: number
   booking_time: string
   patient_phone: string
-  doctor_id: string
-  token_number?: number
-  status?: boolean
+  doctor_phone: string
+  limit: number
 }
 
 export type bookingsUpdateInput = {
   patient_name?: Prisma.StringFieldUpdateOperationsInput | string
-  booking_type?: Prisma.StringFieldUpdateOperationsInput | string
-  doctor_name?: Prisma.StringFieldUpdateOperationsInput | string
   booking_date?: Prisma.StringFieldUpdateOperationsInput | string
-  patient_age?: Prisma.IntFieldUpdateOperationsInput | number
   booking_time?: Prisma.StringFieldUpdateOperationsInput | string
   patient_phone?: Prisma.StringFieldUpdateOperationsInput | string
-  doctor_id?: Prisma.StringFieldUpdateOperationsInput | string
-  token_number?: Prisma.IntFieldUpdateOperationsInput | number
-  status?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  doctor_phone?: Prisma.StringFieldUpdateOperationsInput | string
+  limit?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type bookingsUncheckedUpdateInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   patient_name?: Prisma.StringFieldUpdateOperationsInput | string
-  booking_type?: Prisma.StringFieldUpdateOperationsInput | string
-  doctor_name?: Prisma.StringFieldUpdateOperationsInput | string
   booking_date?: Prisma.StringFieldUpdateOperationsInput | string
-  patient_age?: Prisma.IntFieldUpdateOperationsInput | number
   booking_time?: Prisma.StringFieldUpdateOperationsInput | string
   patient_phone?: Prisma.StringFieldUpdateOperationsInput | string
-  doctor_id?: Prisma.StringFieldUpdateOperationsInput | string
-  token_number?: Prisma.IntFieldUpdateOperationsInput | number
-  status?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  doctor_phone?: Prisma.StringFieldUpdateOperationsInput | string
+  limit?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type bookingsCreateManyInput = {
   id?: number
   patient_name: string
-  booking_type: string
-  doctor_name: string
   booking_date: string
-  patient_age: number
   booking_time: string
   patient_phone: string
-  doctor_id: string
-  token_number?: number
-  status?: boolean
+  doctor_phone: string
+  limit: number
 }
 
 export type bookingsUpdateManyMutationInput = {
   patient_name?: Prisma.StringFieldUpdateOperationsInput | string
-  booking_type?: Prisma.StringFieldUpdateOperationsInput | string
-  doctor_name?: Prisma.StringFieldUpdateOperationsInput | string
   booking_date?: Prisma.StringFieldUpdateOperationsInput | string
-  patient_age?: Prisma.IntFieldUpdateOperationsInput | number
   booking_time?: Prisma.StringFieldUpdateOperationsInput | string
   patient_phone?: Prisma.StringFieldUpdateOperationsInput | string
-  doctor_id?: Prisma.StringFieldUpdateOperationsInput | string
-  token_number?: Prisma.IntFieldUpdateOperationsInput | number
-  status?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  doctor_phone?: Prisma.StringFieldUpdateOperationsInput | string
+  limit?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type bookingsUncheckedUpdateManyInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   patient_name?: Prisma.StringFieldUpdateOperationsInput | string
-  booking_type?: Prisma.StringFieldUpdateOperationsInput | string
-  doctor_name?: Prisma.StringFieldUpdateOperationsInput | string
   booking_date?: Prisma.StringFieldUpdateOperationsInput | string
-  patient_age?: Prisma.IntFieldUpdateOperationsInput | number
   booking_time?: Prisma.StringFieldUpdateOperationsInput | string
   patient_phone?: Prisma.StringFieldUpdateOperationsInput | string
-  doctor_id?: Prisma.StringFieldUpdateOperationsInput | string
-  token_number?: Prisma.IntFieldUpdateOperationsInput | number
-  status?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  doctor_phone?: Prisma.StringFieldUpdateOperationsInput | string
+  limit?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type bookingsCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   patient_name?: Prisma.SortOrder
-  booking_type?: Prisma.SortOrder
-  doctor_name?: Prisma.SortOrder
   booking_date?: Prisma.SortOrder
-  patient_age?: Prisma.SortOrder
   booking_time?: Prisma.SortOrder
   patient_phone?: Prisma.SortOrder
-  doctor_id?: Prisma.SortOrder
-  token_number?: Prisma.SortOrder
-  status?: Prisma.SortOrder
+  doctor_phone?: Prisma.SortOrder
+  limit?: Prisma.SortOrder
 }
 
 export type bookingsAvgOrderByAggregateInput = {
   id?: Prisma.SortOrder
-  patient_age?: Prisma.SortOrder
-  token_number?: Prisma.SortOrder
+  limit?: Prisma.SortOrder
 }
 
 export type bookingsMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   patient_name?: Prisma.SortOrder
-  booking_type?: Prisma.SortOrder
-  doctor_name?: Prisma.SortOrder
   booking_date?: Prisma.SortOrder
-  patient_age?: Prisma.SortOrder
   booking_time?: Prisma.SortOrder
   patient_phone?: Prisma.SortOrder
-  doctor_id?: Prisma.SortOrder
-  token_number?: Prisma.SortOrder
-  status?: Prisma.SortOrder
+  doctor_phone?: Prisma.SortOrder
+  limit?: Prisma.SortOrder
 }
 
 export type bookingsMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   patient_name?: Prisma.SortOrder
-  booking_type?: Prisma.SortOrder
-  doctor_name?: Prisma.SortOrder
   booking_date?: Prisma.SortOrder
-  patient_age?: Prisma.SortOrder
   booking_time?: Prisma.SortOrder
   patient_phone?: Prisma.SortOrder
-  doctor_id?: Prisma.SortOrder
-  token_number?: Prisma.SortOrder
-  status?: Prisma.SortOrder
+  doctor_phone?: Prisma.SortOrder
+  limit?: Prisma.SortOrder
 }
 
 export type bookingsSumOrderByAggregateInput = {
   id?: Prisma.SortOrder
-  patient_age?: Prisma.SortOrder
-  token_number?: Prisma.SortOrder
+  limit?: Prisma.SortOrder
 }
 
 
@@ -495,60 +401,44 @@ export type bookingsSumOrderByAggregateInput = {
 export type bookingsSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   patient_name?: boolean
-  booking_type?: boolean
-  doctor_name?: boolean
   booking_date?: boolean
-  patient_age?: boolean
   booking_time?: boolean
   patient_phone?: boolean
-  doctor_id?: boolean
-  token_number?: boolean
-  status?: boolean
+  doctor_phone?: boolean
+  limit?: boolean
 }, ExtArgs["result"]["bookings"]>
 
 export type bookingsSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   patient_name?: boolean
-  booking_type?: boolean
-  doctor_name?: boolean
   booking_date?: boolean
-  patient_age?: boolean
   booking_time?: boolean
   patient_phone?: boolean
-  doctor_id?: boolean
-  token_number?: boolean
-  status?: boolean
+  doctor_phone?: boolean
+  limit?: boolean
 }, ExtArgs["result"]["bookings"]>
 
 export type bookingsSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   patient_name?: boolean
-  booking_type?: boolean
-  doctor_name?: boolean
   booking_date?: boolean
-  patient_age?: boolean
   booking_time?: boolean
   patient_phone?: boolean
-  doctor_id?: boolean
-  token_number?: boolean
-  status?: boolean
+  doctor_phone?: boolean
+  limit?: boolean
 }, ExtArgs["result"]["bookings"]>
 
 export type bookingsSelectScalar = {
   id?: boolean
   patient_name?: boolean
-  booking_type?: boolean
-  doctor_name?: boolean
   booking_date?: boolean
-  patient_age?: boolean
   booking_time?: boolean
   patient_phone?: boolean
-  doctor_id?: boolean
-  token_number?: boolean
-  status?: boolean
+  doctor_phone?: boolean
+  limit?: boolean
 }
 
-export type bookingsOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "patient_name" | "booking_type" | "doctor_name" | "booking_date" | "patient_age" | "booking_time" | "patient_phone" | "doctor_id" | "token_number" | "status", ExtArgs["result"]["bookings"]>
+export type bookingsOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "patient_name" | "booking_date" | "booking_time" | "patient_phone" | "doctor_phone" | "limit", ExtArgs["result"]["bookings"]>
 
 export type $bookingsPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "bookings"
@@ -556,15 +446,11 @@ export type $bookingsPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
     patient_name: string
-    booking_type: string
-    doctor_name: string
     booking_date: string
-    patient_age: number
     booking_time: string
     patient_phone: string
-    doctor_id: string
-    token_number: number
-    status: boolean
+    doctor_phone: string
+    limit: number
   }, ExtArgs["result"]["bookings"]>
   composites: {}
 }
@@ -990,15 +876,11 @@ export interface Prisma__bookingsClient<T, Null = never, ExtArgs extends runtime
 export interface bookingsFieldRefs {
   readonly id: Prisma.FieldRef<"bookings", 'Int'>
   readonly patient_name: Prisma.FieldRef<"bookings", 'String'>
-  readonly booking_type: Prisma.FieldRef<"bookings", 'String'>
-  readonly doctor_name: Prisma.FieldRef<"bookings", 'String'>
   readonly booking_date: Prisma.FieldRef<"bookings", 'String'>
-  readonly patient_age: Prisma.FieldRef<"bookings", 'Int'>
   readonly booking_time: Prisma.FieldRef<"bookings", 'String'>
   readonly patient_phone: Prisma.FieldRef<"bookings", 'String'>
-  readonly doctor_id: Prisma.FieldRef<"bookings", 'String'>
-  readonly token_number: Prisma.FieldRef<"bookings", 'Int'>
-  readonly status: Prisma.FieldRef<"bookings", 'Boolean'>
+  readonly doctor_phone: Prisma.FieldRef<"bookings", 'String'>
+  readonly limit: Prisma.FieldRef<"bookings", 'Int'>
 }
     
 

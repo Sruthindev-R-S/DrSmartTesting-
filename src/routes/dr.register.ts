@@ -13,15 +13,17 @@ router.post("/register", async (req: Request, res: Response) => {
       medical_qualifications = req.body.medical_qualification,
       available_days,
       consultation_time = req.body.conslutation_time,
+      count,
     }: {
       medical_qualifications?: string[];
       medical_qualification?: string[];
       available_days: string[];
       consultation_time?: string;
       conslutation_time?: string;
+      count: number;
     } = req.body;
 
-    if (!name || !email || !password || !phone_number || !available_days) {
+    if (!name || !email || !password || !phone_number || !available_days || !Number.isInteger(count) || count <= 0) {
       return res.status(400).json({ message: "Missing required fields" });
     }
 
@@ -48,6 +50,7 @@ router.post("/register", async (req: Request, res: Response) => {
         medical_qualifications: medical_qualifications ?? [],
         available_days,
         consultation_time: consultation_time ?? "",
+        count,
       },
     });
 
