@@ -1,7 +1,7 @@
 import { prisma } from "../config/prisma.js";
 
 export async function GenerateBookingToken(doctorId: string, bookingDate?: string, bookingTime?: string): Promise<number> {
-    const where: { doctor_id: string; booking_date?: string } = {
+    const where: { doctor_id: string; booking_date?: string; booking_time?: string } = {
         doctor_id: String(doctorId),
     };
     if (bookingDate && bookingTime) {
