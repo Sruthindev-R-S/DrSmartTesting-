@@ -1,7 +1,49 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Request, Response, Router } from "express";
+import { sendText } from "../services/whatsapp.api.js";
 
 const router = Router();
+
+type WhatsAppWebhookBody = {
+  entry?: Array<{
+    changes?: Array<{
+      value?: {
+        statuses?: Array<{
+          status?: string;
+          recipient_id?: string;
+          errors?: unknown[];
+        }>;
+        messages?: Array<{
+          from?: string;
+          type?: string;
+          text?: { body?: string };
+        }>;
+      };
+    }>;
+  }>;
+};
+
+async function processWebhookEvent(body: WhatsAppWebhookBody): Promise<void> {
+  const value = body.entry?.[0]?.changes?.[0]?.value;
+  const status = value?.statuses?.[0];
+
+  if (status) {
+    console.log(`Status: ${status.status ?? "unknown"} to ${status.recipient_id ?? "unknown"}`,
+      status.errors ? JSON.stringify(status.errors) : "");
+    return;
+  }
+
+  const message = value?.messages?.[0];
+  if (!message?.from) return;
+
+  if (message.type === "text" && typeof message.text?.body === "string") {
+    console.log(`Message from ${message.from}: ${message.text.body}`);
+    await sendText(message.from, `You said: ${message.text.body}`);
+    return;
+  }
+
+  console.log(`Received ${message.type ?? "unknown message type"} from ${message.from}`);
+}
 
 router.get("/", (req: Request, res: Response) => {
   const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
@@ -48,7 +90,10 @@ router.post("/", (req: Request, res: Response) => {
     return res.sendStatus(400);
   }
 
-  return res.sendStatus(200);
+  res.sendStatus(200);
+  void processWebhookEvent(req.body as WhatsAppWebhookBody).catch((error: unknown) => {
+    console.error("Webhook error:", error);
+  });
 });
 
 export default router;
