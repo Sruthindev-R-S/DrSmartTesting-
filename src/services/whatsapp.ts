@@ -8,20 +8,27 @@ interface SendTextOptions {
   message: string;
 }
 
-export async function sendWhatsAppMessage({
-  to,
-  message,
-}: SendTextOptions) {
+export interface WhatsAppListRow {
+  id: string;
+  title: string;
+  description?: string;
+}
+
+interface SendListOptions {
+  to: string;
+  message: string;
+  buttonLabel: string;
+  sectionTitle: string;
+  rows: WhatsAppListRow[];
+}
+
+async function sendPayload(to: string, payload: Record<string, unknown>) {
   if (!API_VERSION || !PHONE_NUMBER_ID || !ACCESS_TOKEN) {
     throw new Error("WhatsApp configuration is missing");
   }
 
-  // Normalize recipient number to country-code + digits.
   const recipient = to.replace(/\D/g, "");
-
-  if (!recipient || !message.trim()) {
-    throw new Error("Invalid recipient or message");
-  }
+  if (!recipient) throw new Error("Invalid recipient");
 
   const response = await fetch(
     `https://graph.facebook.com/${API_VERSION}/${PHONE_NUMBER_ID}/messages`,
@@ -35,20 +42,47 @@ export async function sendWhatsAppMessage({
         messaging_product: "whatsapp",
         recipient_type: "individual",
         to: recipient,
-        type: "text",
-        text: {
-          body: message,
-        },
+        ...payload,
       }),
-    }
+    },
   );
 
   const data = await response.json();
-
   if (!response.ok) {
     console.error("WhatsApp API error:", data);
     throw new Error("Failed to send WhatsApp message");
   }
-
   return data;
+}
+
+export async function sendWhatsAppMessage({
+  to,
+  message,
+}: SendTextOptions) {
+  if (!message.trim()) throw new Error("Invalid message");
+  return sendPayload(to, { type: "text", text: { body: message } });
+}
+
+export async function sendWhatsAppListMessage({
+  to,
+  message,
+  buttonLabel,
+  sectionTitle,
+  rows,
+}: SendListOptions) {
+  if (!message.trim() || !buttonLabel.trim() || !sectionTitle.trim() || rows.length < 1 || rows.length > 10) {
+    throw new Error("Invalid WhatsApp list message");
+  }
+
+  return sendPayload(to, {
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: message },
+      action: {
+        button: buttonLabel,
+        sections: [{ title: sectionTitle, rows }],
+      },
+    },
+  });
 }

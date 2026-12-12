@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { Request, Response, Router } from "express";
 import type { PoolClient } from "pg";
 import { pool } from "../config/prisma.js";
-import { sendWhatsAppMessage } from "../services/whatsapp.js";
+import { sendWhatsAppListMessage, sendWhatsAppMessage } from "../services/whatsapp.js";
 
 const router = Router();
 const CONVERSATION_TTL_MINUTES = 30;
@@ -14,6 +14,8 @@ interface BookingState {
   doctorId?: number;
   doctorName?: string;
   availableDates?: string[];
+  availableTimes?: string[];
+  timePageOffset?: number;
   consultationTime?: string;
   bookingDate?: string;
   bookingTime?: string;
@@ -34,6 +36,11 @@ type WhatsAppWebhookBody = {
           from?: string;
           type?: string;
           text?: { body?: string };
+          interactive?: {
+            type?: string;
+            list_reply?: { id?: string; title?: string };
+            button_reply?: { id?: string; title?: string };
+          };
         }>;
       };
     }>;
@@ -106,6 +113,29 @@ function isWithinConsultationTime(time: string, consultationTime: string): boole
   return start !== null && end !== null && inputMinutes >= start && inputMinutes < end;
 }
 
+function formatTime(minutes: number): string {
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  const meridiem = hour < 12 ? "AM" : "PM";
+  const hour12 = hour % 12 || 12;
+  return `${hour12}:${String(minute).padStart(2, "0")} ${meridiem}`;
+}
+
+function createTimeSlots(consultationTime: string): string[] {
+  const range = consultationTime.match(/(.+?)\s*(?:-|–|to)\s*(.+)/i);
+  if (!range) return [];
+
+  const start = parseClockMinutes(range[1]);
+  const end = parseClockMinutes(range[2]);
+  if (start === null || end === null || end <= start) return [];
+
+  const slots: string[] = [];
+  for (let minutes = start; minutes < end; minutes += 30) {
+    slots.push(formatTime(minutes));
+  }
+  return slots;
+}
+
 async function saveConversation(
   phoneNumber: string,
   step: BookingStep,
@@ -131,6 +161,48 @@ async function loadConversation(phoneNumber: string): Promise<{ step: BookingSte
 
 async function sendReply(to: string, message: string): Promise<void> {
   await sendWhatsAppMessage({ to, message });
+}
+
+async function sendDateOptions(to: string, doctorName: string, dates: string[]): Promise<void> {
+  await sendWhatsAppListMessage({
+    to,
+    message: `Dr. ${doctorName}: choose an available date.`,
+    buttonLabel: "Choose a date",
+    sectionTitle: "Available dates",
+    rows: dates.map((date) => ({
+      id: `date:${date}`,
+      title: displayDate(date),
+      description: date,
+    })),
+  });
+}
+
+async function sendTimeOptions(
+  to: string,
+  state: BookingState,
+  pageOffset = 0,
+): Promise<void> {
+  const times = state.availableTimes ?? [];
+  const pageSize = 8;
+  const rows = times.slice(pageOffset, pageOffset + pageSize).map((time) => ({
+    id: `time:${time}`,
+    title: time,
+  }));
+
+  if (pageOffset > 0) {
+    rows.push({ id: `time-page:${Math.max(0, pageOffset - pageSize)}`, title: "Previous times" });
+  }
+  if (pageOffset + pageSize < times.length) {
+    rows.push({ id: `time-page:${pageOffset + pageSize}`, title: "More times" });
+  }
+
+  await sendWhatsAppListMessage({
+    to,
+    message: `Choose a 30-minute start time for ${state.bookingDate}.`,
+    buttonLabel: "Choose a time",
+    sectionTitle: "Available times",
+    rows,
+  });
 }
 
 async function createBooking(
@@ -250,33 +322,59 @@ export async function processTextMessage(
       consultationTime,
     };
     await saveConversation(phoneNumber, "date", nextState);
-    await sendReply(phoneNumber,
-      `Dr. ${doctor.name}\nAvailable dates:\n${dates.map((date, index) => `${index + 1}. ${displayDate(date)} (${date})`).join("\n")}\nReply with a date number.`);
+    await sendDateOptions(phoneNumber, doctor.name, dates);
     return;
   }
 
   if (step === "date") {
-    const choice = Number(normalizedText);
     const dates = state.availableDates ?? [];
-    if (!/^\d+$/.test(normalizedText) || choice < 1 || choice > dates.length) {
-      await sendReply(phoneNumber, `Reply with a number from 1 to ${dates.length} to select a date.`);
+    const selectedDate = normalizedText.startsWith("date:")
+      ? normalizedText.slice("date:".length)
+      : /^\d+$/.test(normalizedText)
+        ? dates[Number(normalizedText) - 1]
+        : undefined;
+    if (!selectedDate || !dates.includes(selectedDate)) {
+      if (state.doctorName) await sendDateOptions(phoneNumber, state.doctorName, dates);
+      else await sendReply(phoneNumber, "That date selection is invalid. Send 'Hi' to start again.");
       return;
     }
 
-    state.bookingDate = dates[choice - 1];
+    state.bookingDate = selectedDate;
+    state.availableTimes = createTimeSlots(state.consultationTime ?? "");
+    state.timePageOffset = 0;
+    if (!state.availableTimes.length) {
+      await sendReply(phoneNumber, `No selectable time slots are configured for ${state.consultationTime ?? "this doctor"}. Please contact the clinic.`);
+      return;
+    }
     await saveConversation(phoneNumber, "time", state);
-    await sendReply(phoneNumber,
-      `Selected ${displayDate(state.bookingDate!)}. Consultation hours are ${state.consultationTime}. Reply with a start time within those hours, for example 10:00 AM.`);
+    await sendTimeOptions(phoneNumber, state);
     return;
   }
 
   if (step === "time") {
-    if (!state.consultationTime || !isWithinConsultationTime(normalizedText, state.consultationTime)) {
-      await sendReply(phoneNumber, `That time is outside the consultation hours (${state.consultationTime ?? "not available"}). Reply with a time inside that range.`);
+    if (normalizedText.startsWith("time-page:")) {
+      const pageOffset = Number(normalizedText.slice("time-page:".length));
+      if (Number.isInteger(pageOffset) && pageOffset >= 0 && pageOffset < (state.availableTimes?.length ?? 0)) {
+        state.timePageOffset = pageOffset;
+        await saveConversation(phoneNumber, "time", state);
+        await sendTimeOptions(phoneNumber, state, pageOffset);
+      } else {
+        await sendReply(phoneNumber, "That time selection is invalid. Send 'Hi' to start again.");
+      }
       return;
     }
 
-    state.bookingTime = normalizedText;
+    const selectedTime = normalizedText.startsWith("time:")
+      ? normalizedText.slice("time:".length)
+      : normalizedText;
+    const availableTimes = state.availableTimes ?? [];
+    if (!state.consultationTime || !availableTimes.includes(selectedTime) || !isWithinConsultationTime(selectedTime, state.consultationTime)) {
+      if (availableTimes.length) await sendTimeOptions(phoneNumber, state, state.timePageOffset ?? 0);
+      else await sendReply(phoneNumber, `That time is outside consultation hours (${state.consultationTime ?? "not available"}). Send 'Hi' to start again.`);
+      return;
+    }
+
+    state.bookingTime = selectedTime;
     await saveConversation(phoneNumber, "patient_name", state);
     await sendReply(phoneNumber, "Please enter the patient's full name.");
     return;
@@ -309,7 +407,8 @@ export async function processTextMessage(
     if (error instanceof Error && error.message === "SLOT_FULL") {
       await saveConversation(phoneNumber, "time", state);
       await sendReply(phoneNumber,
-        `That time is full. Please choose another time within ${state.consultationTime} for ${state.bookingDate}, or send 'Hi' to choose another date.`);
+        `That time is full for ${state.bookingDate}. Please choose another available time.`);
+      await sendTimeOptions(phoneNumber, state, state.timePageOffset ?? 0);
       return;
     }
     throw error;
@@ -327,6 +426,13 @@ async function processWebhookEvent(body: WhatsAppWebhookBody): Promise<void> {
 
   const message = value?.messages?.[0];
   if (!message?.from) return;
+  const interactiveReply = message.interactive?.list_reply?.id ?? message.interactive?.button_reply?.id;
+  if (interactiveReply) {
+    console.log(`Interactive selection from ${message.from}: ${interactiveReply}`);
+    await processTextMessage(message.from, message.id, interactiveReply);
+    return;
+  }
+
   if (message.type !== "text" || typeof message.text?.body !== "string") {
     await sendReply(message.from, "Please send a text message to book an appointment.");
     return;
