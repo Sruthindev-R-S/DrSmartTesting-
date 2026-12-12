@@ -1,9 +1,24 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Request, Response, Router } from "express";
-import prisma from "../config/prisma.js";
+import type { PoolClient } from "pg";
+import { pool } from "../config/prisma.js";
 import { sendWhatsAppMessage } from "../services/whatsapp.js";
 
 const router = Router();
+const CONVERSATION_TTL_MINUTES = 30;
+const MAX_BOOKING_CAPACITY = 2_147_483_647;
+
+type BookingStep = "doctor" | "date" | "time" | "patient_name" | "patient_age";
+
+interface BookingState {
+  doctorId?: number;
+  doctorName?: string;
+  availableDates?: string[];
+  consultationTime?: string;
+  bookingDate?: string;
+  bookingTime?: string;
+  patientName?: string;
+}
 
 type WhatsAppWebhookBody = {
   entry?: Array<{
@@ -15,6 +30,7 @@ type WhatsAppWebhookBody = {
           errors?: unknown[];
         }>;
         messages?: Array<{
+          id?: string;
           from?: string;
           type?: string;
           text?: { body?: string };
@@ -24,10 +40,276 @@ type WhatsAppWebhookBody = {
   }>;
 };
 
+function parseAvailableDays(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value !== "string") return [];
+
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.map(String);
+  } catch {
+    return value.split(",").map((day) => day.trim()).filter(Boolean);
+  }
+
+  return [];
+}
+
+function nextAvailableDates(days: string[], count = 5): string[] {
+  const dayNumbers = new Set(
+    days.map((day) => day.trim().slice(0, 3).toLowerCase()).map((day) =>
+      ({ sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 })[day]
+    ).filter((day): day is number => day !== undefined),
+  );
+  const dates: string[] = [];
+  const date = new Date();
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() + 1);
+
+  for (let offset = 0; offset < 60 && dates.length < count; offset += 1) {
+    if (dayNumbers.has(date.getUTCDay())) dates.push(date.toISOString().slice(0, 10));
+    date.setUTCDate(date.getUTCDate() + 1);
+  }
+
+  return dates;
+}
+
+function displayDate(date: string): string {
+  return new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })
+    .format(new Date(`${date}T00:00:00Z`));
+}
+
+function parseClockMinutes(value: string): number | null {
+  const match = value.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (!match) return null;
+
+  let hours = Number(match[1]);
+  const minutes = Number(match[2] ?? "0");
+  const meridiem = match[3]?.toUpperCase();
+  if (minutes > 59 || hours > 24 || (meridiem && (hours < 1 || hours > 12))) return null;
+
+  if (meridiem) {
+    hours %= 12;
+    if (meridiem === "PM") hours += 12;
+  }
+
+  if (hours > 23) return null;
+  return hours * 60 + minutes;
+}
+
+function isWithinConsultationTime(time: string, consultationTime: string): boolean {
+  const inputMinutes = parseClockMinutes(time);
+  const range = consultationTime.match(/(.+?)\s*(?:-|–|to)\s*(.+)/i);
+  if (inputMinutes === null || !range) return false;
+
+  const start = parseClockMinutes(range[1]);
+  const end = parseClockMinutes(range[2]);
+  return start !== null && end !== null && inputMinutes >= start && inputMinutes < end;
+}
+
+async function saveConversation(
+  phoneNumber: string,
+  step: BookingStep,
+  state: BookingState,
+): Promise<void> {
+  await pool.query(
+    `INSERT INTO "whatsapp_conversations" ("phone_number", "step", "state", "updated_at")
+     VALUES ($1, $2, $3::jsonb, CURRENT_TIMESTAMP)
+     ON CONFLICT ("phone_number") DO UPDATE
+     SET "step" = EXCLUDED."step", "state" = EXCLUDED."state", "updated_at" = CURRENT_TIMESTAMP`,
+    [phoneNumber, step, JSON.stringify(state)],
+  );
+}
+
+async function loadConversation(phoneNumber: string): Promise<{ step: BookingStep; state: BookingState } | null> {
+  const result = await pool.query<{ step: BookingStep; state: BookingState }>(
+    `SELECT "step", "state" FROM "whatsapp_conversations"
+     WHERE "phone_number" = $1 AND "updated_at" > CURRENT_TIMESTAMP - ($2 * INTERVAL '1 minute')`,
+    [phoneNumber, CONVERSATION_TTL_MINUTES],
+  );
+  return result.rows[0] ?? null;
+}
+
+async function sendReply(to: string, message: string): Promise<void> {
+  await sendWhatsAppMessage({ to, message });
+}
+
+async function createBooking(
+  state: BookingState,
+  patientPhone: string,
+  patientAge: number,
+  messageId: string | undefined,
+): Promise<{ tokenNumber: number; remaining: number }> {
+  if (!state.doctorId || !state.doctorName || !state.bookingDate || !state.bookingTime || !state.patientName) {
+    throw new Error("Booking conversation is missing required state");
+  }
+
+  const client: PoolClient = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const slotKey = `${state.doctorId}:${state.bookingDate}:${state.bookingTime}`;
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [slotKey]);
+
+    const doctorResult = await client.query<{ count: number; name: string }>(
+      'SELECT "count", "name" FROM "Doctor" WHERE "id" = $1',
+      [state.doctorId],
+    );
+    const doctor = doctorResult.rows[0];
+    if (!doctor) throw new Error("DOCTOR_NOT_FOUND");
+
+    const usageResult = await client.query<{ used: number; latest_token: number }>(
+      `SELECT COUNT(*)::integer AS "used", COALESCE(MAX("token_number"), 0)::integer AS "latest_token"
+       FROM "bookings"
+       WHERE "doctor_id" = $1 AND "booking_date" = $2 AND "booking_time" = $3`,
+      [String(state.doctorId), state.bookingDate, state.bookingTime],
+    );
+    const used = usageResult.rows[0]?.used ?? 0;
+    const capacity = Math.min(doctor.count, MAX_BOOKING_CAPACITY);
+    if (used >= capacity) throw new Error("SLOT_FULL");
+
+    const tokenNumber = (usageResult.rows[0]?.latest_token ?? 0) + 1;
+    await client.query(
+      `INSERT INTO "bookings" (
+        "patient_name", "booking_type", "doctor_name", "booking_date", "patient_age",
+        "booking_time", "patient_phone", "doctor_id", "token_number", "status", "whatsapp_message_id"
+      ) VALUES ($1, 'whatsapp', $2, $3, $4, $5, $6, $7, $8, false, $9)
+      ON CONFLICT ("whatsapp_message_id") DO NOTHING`,
+      [state.patientName, doctor.name, state.bookingDate, patientAge, state.bookingTime,
+        patientPhone, String(state.doctorId), tokenNumber, messageId ?? null],
+    );
+
+    await client.query("COMMIT");
+    return { tokenNumber, remaining: capacity - used - 1 };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function processTextMessage(
+  phoneNumber: string,
+  messageId: string | undefined,
+  text: string,
+): Promise<void> {
+  const normalizedText = text.trim();
+  if (normalizedText.toLowerCase() === "hi" || normalizedText.toLowerCase() === "restart") {
+    await saveConversation(phoneNumber, "doctor", {});
+    await sendReply(phoneNumber, "Welcome! Enter the doctor's booking number (doctor ID) to see available dates.");
+    return;
+  }
+
+  const conversation = await loadConversation(phoneNumber);
+  if (!conversation) {
+    await saveConversation(phoneNumber, "doctor", {});
+    await sendReply(phoneNumber, "Send 'Hi' to start booking. Then enter the doctor's booking number (doctor ID).");
+    return;
+  }
+
+  const { step, state } = conversation;
+
+  if (step === "doctor") {
+    const doctorId = Number(normalizedText);
+    if (!/^\d+$/.test(normalizedText) || !Number.isSafeInteger(doctorId) || doctorId < 1 || doctorId > 2_147_483_647) {
+      await sendReply(phoneNumber, "Please enter a valid numeric doctor booking number (doctor ID).");
+      return;
+    }
+
+    const result = await pool.query<{ id: number; name: string; available_days: unknown; consultation_time: unknown }>(
+      'SELECT "id", "name", "available_days", "consultation_time" FROM "Doctor" WHERE "id" = $1',
+      [doctorId],
+    );
+    const doctor = result.rows[0];
+    if (!doctor) {
+      await sendReply(phoneNumber, "I couldn't find that doctor. Check the number and send it again.");
+      return;
+    }
+
+    const dates = nextAvailableDates(parseAvailableDays(doctor.available_days));
+    const consultationTime = typeof doctor.consultation_time === "string"
+      ? doctor.consultation_time
+      : JSON.stringify(doctor.consultation_time);
+    if (!dates.length) {
+      await sendReply(phoneNumber, "That doctor has no available days configured. Please contact the clinic.");
+      return;
+    }
+
+    const nextState: BookingState = {
+      doctorId: doctor.id,
+      doctorName: doctor.name,
+      availableDates: dates,
+      consultationTime,
+    };
+    await saveConversation(phoneNumber, "date", nextState);
+    await sendReply(phoneNumber,
+      `Dr. ${doctor.name}\nAvailable dates:\n${dates.map((date, index) => `${index + 1}. ${displayDate(date)} (${date})`).join("\n")}\nReply with a date number.`);
+    return;
+  }
+
+  if (step === "date") {
+    const choice = Number(normalizedText);
+    const dates = state.availableDates ?? [];
+    if (!/^\d+$/.test(normalizedText) || choice < 1 || choice > dates.length) {
+      await sendReply(phoneNumber, `Reply with a number from 1 to ${dates.length} to select a date.`);
+      return;
+    }
+
+    state.bookingDate = dates[choice - 1];
+    await saveConversation(phoneNumber, "time", state);
+    await sendReply(phoneNumber,
+      `Selected ${displayDate(state.bookingDate!)}. Consultation hours are ${state.consultationTime}. Reply with a start time within those hours, for example 10:00 AM.`);
+    return;
+  }
+
+  if (step === "time") {
+    if (!state.consultationTime || !isWithinConsultationTime(normalizedText, state.consultationTime)) {
+      await sendReply(phoneNumber, `That time is outside the consultation hours (${state.consultationTime ?? "not available"}). Reply with a time inside that range.`);
+      return;
+    }
+
+    state.bookingTime = normalizedText;
+    await saveConversation(phoneNumber, "patient_name", state);
+    await sendReply(phoneNumber, "Please enter the patient's full name.");
+    return;
+  }
+
+  if (step === "patient_name") {
+    if (normalizedText.length < 2 || normalizedText.length > 100) {
+      await sendReply(phoneNumber, "Please enter a name between 2 and 100 characters.");
+      return;
+    }
+
+    state.patientName = normalizedText;
+    await saveConversation(phoneNumber, "patient_age", state);
+    await sendReply(phoneNumber, "Please enter the patient's age as a number.");
+    return;
+  }
+
+  const patientAge = Number(normalizedText);
+  if (!/^\d+$/.test(normalizedText) || !Number.isInteger(patientAge) || patientAge < 1 || patientAge > 120) {
+    await sendReply(phoneNumber, "Please enter a valid age from 1 to 120.");
+    return;
+  }
+
+  try {
+    const booking = await createBooking(state, phoneNumber, patientAge, messageId);
+    await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
+    await sendReply(phoneNumber,
+      `Booking confirmed!\nDoctor: ${state.doctorName}\nDate: ${state.bookingDate}\nTime: ${state.bookingTime}\nPatient: ${state.patientName}\nToken number: ${booking.tokenNumber}\n${booking.remaining} slot(s) remain for this time.`);
+  } catch (error) {
+    if (error instanceof Error && error.message === "SLOT_FULL") {
+      await saveConversation(phoneNumber, "time", state);
+      await sendReply(phoneNumber,
+        `That time is full. Please choose another time within ${state.consultationTime} for ${state.bookingDate}, or send 'Hi' to choose another date.`);
+      return;
+    }
+    throw error;
+  }
+}
+
 async function processWebhookEvent(body: WhatsAppWebhookBody): Promise<void> {
   const value = body.entry?.[0]?.changes?.[0]?.value;
   const status = value?.statuses?.[0];
-
   if (status) {
     console.log(`Status: ${status.status ?? "unknown"} to ${status.recipient_id ?? "unknown"}`,
       status.errors ? JSON.stringify(status.errors) : "");
@@ -36,69 +318,13 @@ async function processWebhookEvent(body: WhatsAppWebhookBody): Promise<void> {
 
   const message = value?.messages?.[0];
   if (!message?.from) return;
-
-  if (message.type === "text" && typeof message.text?.body === "string") {
-    const text = message.text.body.trim();
-    console.log(`Message from ${message.from}: ${text}`);
-
-    if (text.toLowerCase() === "hi") {
-      await sendWhatsAppMessage({
-        to: message.from,
-        message: "Hello! Please enter the doctor's booking number to find their name and available days.",
-      });
-      return;
-    }
-
-    const digits = text.replace(/\D/g, "");
-    const isPhoneNumber = /^[+\d\s()-]+$/.test(text) && digits.length >= 10;
-    let doctor = isPhoneNumber
-      ? await prisma.doctor.findUnique({
-          where: { phone_number: text },
-          select: { name: true, available_days: true },
-        })
-      : null;
-
-    if (!doctor && isPhoneNumber && digits !== text) {
-      doctor = await prisma.doctor.findUnique({
-        where: { phone_number: digits },
-        select: { name: true, available_days: true },
-      });
-    }
-
-    const doctorId = Number(text);
-    if (!doctor && /^\d+$/.test(text) && Number.isSafeInteger(doctorId) && doctorId > 0 && doctorId <= 2_147_483_647) {
-      doctor = await prisma.doctor.findUnique({
-        where: { id: doctorId },
-        select: { name: true, available_days: true },
-      });
-    }
-
-    if (isPhoneNumber || /^\d+$/.test(text)) {
-      const availableDays = doctor
-        ? Array.isArray(doctor.available_days)
-          ? doctor.available_days.map(String).join(", ")
-          : typeof doctor.available_days === "string"
-            ? doctor.available_days
-            : JSON.stringify(doctor.available_days)
-        : "";
-
-      await sendWhatsAppMessage({
-        to: message.from,
-        message: doctor
-          ? `Doctor: ${doctor.name}\nAvailable days: ${availableDays || "Not provided"}`
-          : "No doctor was found with that booking number. Please check the number and try again.",
-      });
-      return;
-    }
-
-    await sendWhatsAppMessage({
-      to: message.from,
-      message: "Send 'Hi' to start, or enter the doctor's booking number.",
-    });
+  if (message.type !== "text" || typeof message.text?.body !== "string") {
+    await sendReply(message.from, "Please send a text message to book an appointment.");
     return;
   }
 
-  console.log(`Received ${message.type ?? "unknown message type"} from ${message.from}`);
+  console.log(`Message from ${message.from}: ${message.text.body}`);
+  await processTextMessage(message.from, message.id, message.text.body);
 }
 
 router.get("/", (req: Request, res: Response) => {
@@ -107,14 +333,10 @@ router.get("/", (req: Request, res: Response) => {
   const token = req.query["hub.verify_token"];
   const challenge = req.query["hub.challenge"];
 
-  if (!verifyToken) {
-    return res.status(503).send("Webhook verification is not configured");
-  }
-
+  if (!verifyToken) return res.status(503).send("Webhook verification is not configured");
   if (mode === "subscribe" && token === verifyToken && typeof challenge === "string") {
     return res.status(200).send(challenge);
   }
-
   return res.sendStatus(403);
 });
 
@@ -123,28 +345,16 @@ router.post("/", (req: Request, res: Response) => {
   const signature = req.header("x-hub-signature-256");
   const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
 
-  if (!appSecret) {
-    return res.status(503).json({ message: "Webhook signature verification is not configured" });
-  }
-
-  if (!signature || !rawBody) {
-    return res.sendStatus(401);
-  }
+  if (!appSecret) return res.status(503).json({ message: "Webhook signature verification is not configured" });
+  if (!signature || !rawBody) return res.sendStatus(401);
 
   const expectedSignature = createHmac("sha256", appSecret).update(rawBody).digest();
   const receivedHex = signature.match(/^sha256=([a-f0-9]{64})$/i)?.[1];
-  if (!receivedHex) {
-    return res.sendStatus(401);
-  }
+  if (!receivedHex) return res.sendStatus(401);
 
   const receivedSignature = Buffer.from(receivedHex, "hex");
-  if (!timingSafeEqual(expectedSignature, receivedSignature)) {
-    return res.sendStatus(401);
-  }
-
-  if (req.body?.object !== "whatsapp_business_account") {
-    return res.sendStatus(400);
-  }
+  if (!timingSafeEqual(expectedSignature, receivedSignature)) return res.sendStatus(401);
+  if (req.body?.object !== "whatsapp_business_account") return res.sendStatus(400);
 
   res.sendStatus(200);
   void processWebhookEvent(req.body as WhatsAppWebhookBody).catch((error: unknown) => {

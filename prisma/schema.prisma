@@ -29,13 +29,25 @@ model otp {
 }
 
 model bookings {
-  id Int @id @default(autoincrement())
-  patient_name String 
-  booking_date String
-  booking_time String
-  patient_phone String
-  doctor_phone String
-  limit Int 
+  id                  Int      @id @default(autoincrement())
+  patient_name        String
+  booking_type        String
+  doctor_name         String
+  booking_date        String
+  patient_age         Int
+  booking_time        String
+  patient_phone       String
+  doctor_id           String
+  token_number        Int      @default(1)
+  status              Boolean  @default(false)
+  whatsapp_message_id String?  @unique
+}
+
+model whatsapp_conversations {
+  phone_number String   @id
+  step         String
+  state        Json
+  updated_at   DateTime @default(now()) @updatedAt
 }
 model user {
   id Int @id @default(autoincrement())

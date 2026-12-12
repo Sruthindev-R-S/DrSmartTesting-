@@ -11,6 +11,7 @@
 export type * from './models/Doctor.js'
 export type * from './models/otp.js'
 export type * from './models/bookings.js'
+export type * from './models/whatsapp_conversations.js'
 export type * from './models/user.js'
 export type * from './models/profile.js'
 export type * from './commonInputTypes.js'

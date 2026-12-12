@@ -10,9 +10,17 @@ router.post("/session-end", async (req: Request, res: Response) => {
             return res.status(400).json({ message: "Missing required fields" });
         }
 
+        const doctor = await prisma.doctor.findUnique({
+            where: { phone_number: String(doctor_phone) },
+            select: { id: true },
+        });
+        if (!doctor) {
+            return res.status(404).json({ message: "Booking not found" });
+        }
+
         const booking = await prisma.bookings.findFirst({
             where: {
-                doctor_phone: String(doctor_phone),
+                doctor_id: String(doctor.id),
                 booking_date: String(booking_date),
                 booking_time: String(booking_time)
             }

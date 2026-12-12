@@ -10,10 +10,16 @@ router.get("/booking", async (req: Request, res: Response) => {
         return res.status(400).json({ message: "Missing required query parameter: patient_phone or doctor_phone" });
     }
     try {
+        const doctor = doctor_phone
+            ? await prisma.doctor.findUnique({
+                where: { phone_number: doctor_phone },
+                select: { id: true },
+            })
+            : null;
         const bookings = await prisma.bookings.findMany({
             where: {
                 ...(patient_phone ? { patient_phone } : {}),
-                ...(doctor_phone ? { doctor_phone } : {}),
+                ...(doctor_phone ? { doctor_id: doctor ? String(doctor.id) : "__no_matching_doctor__" } : {}),
             },
             orderBy: { id: "asc" },
         });

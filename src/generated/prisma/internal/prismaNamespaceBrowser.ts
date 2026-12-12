@@ -54,6 +54,7 @@ export const ModelName = {
   Doctor: 'Doctor',
   otp: 'otp',
   bookings: 'bookings',
+  whatsapp_conversations: 'whatsapp_conversations',
   user: 'user',
   profile: 'profile'
 } as const
@@ -104,14 +105,29 @@ export type OtpScalarFieldEnum = (typeof OtpScalarFieldEnum)[keyof typeof OtpSca
 export const BookingsScalarFieldEnum = {
   id: 'id',
   patient_name: 'patient_name',
+  booking_type: 'booking_type',
+  doctor_name: 'doctor_name',
   booking_date: 'booking_date',
+  patient_age: 'patient_age',
   booking_time: 'booking_time',
   patient_phone: 'patient_phone',
-  doctor_phone: 'doctor_phone',
-  limit: 'limit'
+  doctor_id: 'doctor_id',
+  token_number: 'token_number',
+  status: 'status',
+  whatsapp_message_id: 'whatsapp_message_id'
 } as const
 
 export type BookingsScalarFieldEnum = (typeof BookingsScalarFieldEnum)[keyof typeof BookingsScalarFieldEnum]
+
+
+export const Whatsapp_conversationsScalarFieldEnum = {
+  phone_number: 'phone_number',
+  step: 'step',
+  state: 'state',
+  updated_at: 'updated_at'
+} as const
+
+export type Whatsapp_conversationsScalarFieldEnum = (typeof Whatsapp_conversationsScalarFieldEnum)[keyof typeof Whatsapp_conversationsScalarFieldEnum]
 
 
 export const UserScalarFieldEnum = {
@@ -167,4 +183,12 @@ export const JsonNullValueFilter = {
 } as const
 
 export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
+
+
+export const NullsOrder = {
+  first: 'first',
+  last: 'last'
+} as const
+
+export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
 

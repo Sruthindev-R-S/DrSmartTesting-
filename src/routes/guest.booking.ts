@@ -10,6 +10,7 @@ interface GuestBookingRequestBody {
     booking_time: string;
     patient_phone: string;
     doctor_phone: string;
+    patient_age?: number;
 }
 
 router.post("/guest-booking", async (req: Request, res: Response) => {
@@ -20,7 +21,8 @@ router.post("/guest-booking", async (req: Request, res: Response) => {
             booking_date,
             booking_time,
             patient_phone,
-            doctor_phone
+            doctor_phone,
+            patient_age,
         }: GuestBookingRequestBody = req.body;
 
         const resolvedPatientName = patient_name || name;
@@ -35,7 +37,7 @@ router.post("/guest-booking", async (req: Request, res: Response) => {
             return res.status(400).json({ message: "Missing required fields" });
         }
 
-        const newBooking = await Book(doctor_phone, resolvedPatientName, booking_date, booking_time, patient_phone);
+        const newBooking = await Book(doctor_phone, resolvedPatientName, booking_date, booking_time, patient_phone, patient_age, "guest");
 
         return res.status(201).json({ message: "Booking created successfully", booking: newBooking });
     } catch (error) {

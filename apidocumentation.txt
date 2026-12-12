@@ -610,3 +610,47 @@ Responses:
       "message": "Internal server error"
     }
 ================================================================================
+
+
+================================================================================
+                         WHATSAPP BOOKING WEBHOOK
+================================================================================
+
+Endpoint: GET and POST /webhooks/whatsapp
+File: src/routes/whatsapp.webhook.ts
+Description:
+  Handles Meta WhatsApp webhook verification, incoming messages, and appointment
+  bookings. Configure the Meta callback URL as
+  https://your-service-domain/webhooks/whatsapp and subscribe to the messages field.
+
+Required Server Environment:
+  - WHATSAPP_VERIFY_TOKEN: shared value used when verifying the Meta webhook
+  - WHATSAPP_APP_SECRET: Meta app secret used to validate incoming webhook signatures
+  - WHATSAPP_ACCESS_TOKEN: server-side token used to send WhatsApp replies
+  - WHATSAPP_PHONE_NUMBER_ID: WhatsApp Cloud API phone number ID
+  - WHATSAPP_API_VERSION: Graph API version
+
+Conversation Steps:
+  1. User sends "Hi"; the bot asks for the doctor's numeric database ID.
+  2. Bot looks up the doctor and returns the next five dates matching available_days.
+  3. User selects a date by replying with its number.
+  4. Bot displays consultation_time and asks for a time within that range.
+  5. User provides the patient's full name and age.
+  6. The booking is created and the bot confirms the date, time, token number,
+     and remaining capacity for that doctor/date/time.
+
+Capacity Rules:
+  Doctor.count is the maximum bookings allowed for each exact doctor, date, and
+  time combination. Each successful booking consumes one place. A PostgreSQL
+  advisory lock serializes reservations for the same slot. When capacity is full,
+  no booking is created; the bot asks the user to choose another time or restart
+  to select another date. Conversation state is stored in the database and expires
+  after 30 minutes of inactivity.
+
+Webhook Security:
+  GET requests use WHATSAPP_VERIFY_TOKEN for Meta's subscription challenge.
+  POST requests must include a valid x-hub-signature-256 HMAC generated with
+  WHATSAPP_APP_SECRET. WhatsApp credentials stay on the server and are not sent
+  by the user.
+
+================================================================================
