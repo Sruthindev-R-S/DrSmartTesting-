@@ -28,7 +28,13 @@ Timing Diagnostics:
   for duplicate-doctor-lookup, password-hashing, doctor-insert,
   OTP-generation-and-hashing, OTP-insert, verification-email-send, and total.
   The same stage durations are written to the server logs. Timings vary with
-  database connection warmness and SMTP response time.
+  database connection warmness and Resend API response time.
+
+Email Configuration:
+  Set RESEND_API_KEY and RESEND_FROM_EMAIL in the server environment (including
+  Render). RESEND_FROM_EMAIL must be an address or sender identity verified in
+  the Resend account. Email delivery uses the Resend HTTPS API; SMTP credentials
+  are not used.
 
 Request Body Fields:
   - name (string, required): Full name of the doctor

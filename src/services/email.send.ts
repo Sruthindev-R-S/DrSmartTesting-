@@ -1,4 +1,3 @@
-import transporter from '../config/nodemailer.setup.js';
 import { emailVerificationTemplate } from '../templates/email.verification.js';
 
 interface EmailOptions {
@@ -7,17 +6,38 @@ interface EmailOptions {
 }
 
 export async function sendEmail({ to, otp }: EmailOptions): Promise<void> {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL;
+
+  if (!apiKey || !from) {
+    throw new Error("Resend email is not configured; set RESEND_API_KEY and RESEND_FROM_EMAIL");
+  }
+
   const html = emailVerificationTemplate(otp);
-  const subject = "Email Verification from drsmart";
+
   try {
-    await transporter.sendMail({
-      from: process.env.SMTP_USER,
-      to,
-      subject,
-      html,
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject: "Email Verification from DrSmart",
+        html,
+      }),
+      signal: AbortSignal.timeout(10_000),
     });
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+      console.error(`Resend API returned HTTP ${response.status}: ${errorBody}`);
+      throw new Error(`Resend API returned HTTP ${response.status}`);
+    }
   } catch (error) {
-    console.error("Error sending email:", error);
-    throw new Error("Failed to send email");
+    console.error("Error sending verification email through Resend:", error);
+    throw new Error("Failed to send verification email through Resend");
   }
 }
