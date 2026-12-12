@@ -49,13 +49,31 @@ async function processWebhookEvent(body: WhatsAppWebhookBody): Promise<void> {
       return;
     }
 
+    const digits = text.replace(/\D/g, "");
+    const isPhoneNumber = /^[+\d\s()-]+$/.test(text) && digits.length >= 10;
+    let doctor = isPhoneNumber
+      ? await prisma.doctor.findUnique({
+          where: { phone_number: text },
+          select: { name: true, available_days: true },
+        })
+      : null;
+
+    if (!doctor && isPhoneNumber && digits !== text) {
+      doctor = await prisma.doctor.findUnique({
+        where: { phone_number: digits },
+        select: { name: true, available_days: true },
+      });
+    }
+
     const doctorId = Number(text);
-    if (/^\d+$/.test(text) && Number.isSafeInteger(doctorId) && doctorId > 0) {
-      const doctor = await prisma.doctor.findUnique({
+    if (!doctor && /^\d+$/.test(text) && Number.isSafeInteger(doctorId) && doctorId > 0 && doctorId <= 2_147_483_647) {
+      doctor = await prisma.doctor.findUnique({
         where: { id: doctorId },
         select: { name: true, available_days: true },
       });
+    }
 
+    if (isPhoneNumber || /^\d+$/.test(text)) {
       const availableDays = doctor
         ? Array.isArray(doctor.available_days)
           ? doctor.available_days.map(String).join(", ")

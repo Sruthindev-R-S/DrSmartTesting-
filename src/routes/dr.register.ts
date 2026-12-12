@@ -34,6 +34,7 @@ router.post("/register", async (req: Request, res: Response) => {
           { phone_number }
         ]
       },
+      select: { id: true },
     });
 
     if (existingDoctor) {
