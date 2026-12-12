@@ -13,7 +13,6 @@ import profileAddRoutes from "./routes/profile.add.js";
 import findProfileRoutes from "./routes/find.profile.js";
 import whatsappWebhookRoutes from "./routes/whatsapp.webhook.js";
 import whatsappSendRoutes from "./routes/whatsapp.send.js";
-import whatsappTestRoutes from "./routes/whatsapp.test.js";
 
 const PORT = process.env.PORT || 3000;
 
@@ -30,7 +29,6 @@ app.use("/dr", drLoginRoutes);
 // app.use("/user", findProfileRoutes);
 app.use("/webhooks/whatsapp", whatsappWebhookRoutes);
 app.use("/", whatsappSendRoutes);
-app.use("/", whatsappTestRoutes);
 
 
 app.listen(PORT, () => {

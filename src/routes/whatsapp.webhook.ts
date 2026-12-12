@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Request, Response, Router } from "express";
-import { sendText } from "../services/whatsapp.api.js";
+import { sendWhatsAppMessage } from "../services/whatsapp.js";
 
 const router = Router();
 
@@ -38,7 +38,12 @@ async function processWebhookEvent(body: WhatsAppWebhookBody): Promise<void> {
 
   if (message.type === "text" && typeof message.text?.body === "string") {
     console.log(`Message from ${message.from}: ${message.text.body}`);
-    await sendText(message.from, `You said: ${message.text.body}`);
+    if (message.text.body.trim().toLowerCase() === "hi") {
+      await sendWhatsAppMessage({
+        to: message.from,
+        message: "Hello! How can DrSmart help you today?",
+      });
+    }
     return;
   }
 
