@@ -631,8 +631,10 @@ Required Server Environment:
   - WHATSAPP_API_VERSION: Graph API version
 
 Conversation Steps:
-  1. User sends "Hi"; the bot asks for the doctor's numeric database ID.
-  2. Bot looks up the doctor and returns the next five dates matching available_days.
+  1. User sends "Hi"; the bot asks for the doctor's registered phone number.
+  2. Bot normalizes the phone number and returns the next five dates matching
+     available_days for the matching doctor. Include a country code when possible;
+     Indian 10-digit and 91-prefixed numbers are both accepted.
   3. User selects a date by replying with its number.
   4. Bot displays consultation_time and asks for a time within that range.
   5. User provides the patient's full name and age.

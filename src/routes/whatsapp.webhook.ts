@@ -195,33 +195,42 @@ export async function processTextMessage(
   const normalizedText = text.trim();
   if (normalizedText.toLowerCase() === "hi" || normalizedText.toLowerCase() === "restart") {
     await saveConversation(phoneNumber, "doctor", {});
-    await sendReply(phoneNumber, "Welcome! Enter the doctor's booking number (doctor ID) to see available dates.");
+    await sendReply(phoneNumber, "Welcome! Enter the doctor's registered phone number to see available dates.");
     return;
   }
 
   const conversation = await loadConversation(phoneNumber);
   if (!conversation) {
     await saveConversation(phoneNumber, "doctor", {});
-    await sendReply(phoneNumber, "Send 'Hi' to start booking. Then enter the doctor's booking number (doctor ID).");
+    await sendReply(phoneNumber, "Send 'Hi' to start booking. Then enter the doctor's registered phone number.");
     return;
   }
 
   const { step, state } = conversation;
 
   if (step === "doctor") {
-    const doctorId = Number(normalizedText);
-    if (!/^\d+$/.test(normalizedText) || !Number.isSafeInteger(doctorId) || doctorId < 1 || doctorId > 2_147_483_647) {
-      await sendReply(phoneNumber, "Please enter a valid numeric doctor booking number (doctor ID).");
+    const doctorPhone = normalizedText.replace(/\D/g, "");
+    if (!/^[+\d\s()-]+$/.test(normalizedText) || doctorPhone.length < 7 || doctorPhone.length > 15) {
+      await sendReply(phoneNumber, "Please enter a valid doctor's phone number, including the country code if possible.");
       return;
     }
 
+    const phoneCandidates = [doctorPhone];
+    if (doctorPhone.startsWith("91") && doctorPhone.length === 12) {
+      phoneCandidates.push(doctorPhone.slice(2));
+    } else if (doctorPhone.length === 10) {
+      phoneCandidates.push(`91${doctorPhone}`);
+    }
+
     const result = await pool.query<{ id: number; name: string; available_days: unknown; consultation_time: unknown }>(
-      'SELECT "id", "name", "available_days", "consultation_time" FROM "Doctor" WHERE "id" = $1',
-      [doctorId],
+      `SELECT "id", "name", "available_days", "consultation_time" FROM "Doctor"
+       WHERE regexp_replace("phone_number", '[^0-9]', '', 'g') = ANY($1::text[])
+       LIMIT 1`,
+      [phoneCandidates],
     );
     const doctor = result.rows[0];
     if (!doctor) {
-      await sendReply(phoneNumber, "I couldn't find that doctor. Check the number and send it again.");
+      await sendReply(phoneNumber, "I couldn't find a doctor with that phone number. Check it and send it again.");
       return;
     }
 
