@@ -7,6 +7,23 @@ import { sendEmail } from '../services/email.send.js';
 const router = Router();
 
 router.post("/register", async (req: Request, res: Response) => {
+  const requestStartedAt = performance.now();
+  const stepTimings: string[] = [];
+  let currentStep = "request validation";
+  let stepStartedAt = requestStartedAt;
+
+  const recordStep = (step: string) => {
+    const duration = Math.round(performance.now() - stepStartedAt);
+    stepTimings.push(`${step.replaceAll(" ", "-")};dur=${duration}`);
+    console.info(`[doctor-register] ${step}: ${duration}ms`);
+  };
+
+  const setTimingHeader = () => {
+    const total = Math.round(performance.now() - requestStartedAt);
+    stepTimings.push(`total;dur=${total}`);
+    res.setHeader("Server-Timing", stepTimings.join(", "));
+  };
+
   try {
     const { name, email, password, phone_number } = req.body;
     const {
@@ -27,6 +44,8 @@ router.post("/register", async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Missing required fields" });
     }
 
+    currentStep = "duplicate doctor lookup";
+    stepStartedAt = performance.now();
     const existingDoctor = await prisma.doctor.findFirst({
       where: {
         OR: [
@@ -36,12 +55,18 @@ router.post("/register", async (req: Request, res: Response) => {
       },
       select: { id: true },
     });
+    recordStep(currentStep);
 
     if (existingDoctor) {
       return res.status(400).json({ message: "Doctor already exists" });
     }
+    currentStep = "password hashing";
+    stepStartedAt = performance.now();
     const hashedPassword: string = await hashPassword(password);
+    recordStep(currentStep);
 
+    currentStep = "doctor insert";
+    stepStartedAt = performance.now();
     const newDoctor = await prisma.doctor.create({
       data: {
         name,
@@ -54,9 +79,16 @@ router.post("/register", async (req: Request, res: Response) => {
         count,
       },
     });
+    recordStep(currentStep);
 
+    currentStep = "OTP generation and hashing";
+    stepStartedAt = performance.now();
     const otp = generateOTP();
     const hashedOtp = hashOTP(otp);
+    recordStep(currentStep);
+
+    currentStep = "OTP insert";
+    stepStartedAt = performance.now();
     await prisma.otp.create({
       data: {
         otp: hashedOtp,
@@ -65,11 +97,18 @@ router.post("/register", async (req: Request, res: Response) => {
         doctor_id: String(newDoctor.id),
       },
     });
+    recordStep(currentStep);
 
+    currentStep = "verification email send";
+    stepStartedAt = performance.now();
     await sendEmail({ to: newDoctor.email, otp });
+    recordStep(currentStep);
+    setTimingHeader();
     return res.status(201).json({ message: "verification email sent successfully"});
   } catch (error) {
-    console.error(error);
+    recordStep(`${currentStep} failed`);
+    setTimingHeader();
+    console.error(`[doctor-register] failed during ${currentStep} after ${Math.round(performance.now() - requestStartedAt)}ms`, error);
     return res.status(500).json({ message: "Internal server error" });
   }
 });
