@@ -31,6 +31,7 @@ Request Body Fields:
   - medical_qualifications (array of strings, optional): List of doctor's qualifications (fallback: medical_qualification)
   - available_days (array of strings, required): Days available for consultation
   - consultation_time (string, optional): Time window for consultations (fallback: conslutation_time)
+  - count (number, required): Maximum booking capacity; must be a positive integer
 
 Example Request Body:
 {
@@ -40,7 +41,8 @@ Example Request Body:
   "phone_number": "+1234567890",
   "medical_qualifications": ["MBBS", "MD - Cardiology"],
   "available_days": ["Monday", "Wednesday", "Friday"],
-  "consultation_time": "10:00 AM - 02:00 PM"
+  "consultation_time": "10:00 AM - 02:00 PM",
+  "count": 10
 }
 
 Responses:
