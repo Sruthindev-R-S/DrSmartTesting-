@@ -4,8 +4,13 @@ import { sendWhatsAppMessage } from "../services/whatsapp.js";
 const router = Router();
 
 router.post("/test-whatsapp", async (req: Request, res: Response) => {
-  if (process.env.NODE_ENV === "production") {
-    return res.sendStatus(404);
+  const testToken = process.env.WHATSAPP_TEST_TOKEN;
+  if (!testToken) {
+    return res.status(503).json({ success: false, message: "WhatsApp test endpoint is not configured" });
+  }
+
+  if (req.get("authorization") !== `Bearer ${testToken}`) {
+    return res.status(401).json({ success: false, message: "Unauthorized" });
   }
 
   const phone = req.body?.phone;
