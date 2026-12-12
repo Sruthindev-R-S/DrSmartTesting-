@@ -82,8 +82,9 @@ function nextAvailableDates(days: string[], count = 5): string[] {
 }
 
 function displayDate(date: string): string {
-  return new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })
-    .format(new Date(`${date}T00:00:00Z`));
+  const [year, month, day] = date.split("-");
+  if (!year || !month || !day) return date;
+  return `${day}/${month}/${year}`;
 }
 
 function parseClockMinutes(value: string): number | null {
@@ -173,7 +174,7 @@ async function sendDateOptions(to: string, doctorName: string, dates: string[]):
     rows: dates.map((date) => ({
       id: `date:${date}`,
       title: displayDate(date),
-      description: date,
+      description: displayDate(date),
     })),
   });
 }
@@ -199,7 +200,7 @@ async function sendTimeOptions(
 
   await sendWhatsAppListMessage({
     to,
-    message: `Choose a 30-minute start time for ${state.bookingDate}.`,
+    message: `Choose a 30-minute start time for ${state.bookingDate ? displayDate(state.bookingDate) : "your selected date"}.`,
     buttonLabel: "Choose a time",
     sectionTitle: "Available times",
     rows,
@@ -238,7 +239,7 @@ async function sendCancellationOptions(
   const safeOffset = Math.min(Math.max(0, pageOffset), maxOffset);
   const pageRows = result.rows.slice(safeOffset, safeOffset + pageSize).map((booking) => ({
     id: `cancel-booking:${booking.id}`,
-    title: `#${booking.id} ${booking.booking_date}`.slice(0, 24),
+    title: `#${booking.id} ${displayDate(booking.booking_date)}`.slice(0, 24),
     description: `${booking.doctor_name} at ${booking.booking_time} (token ${booking.token_number})`.slice(0, 72),
   }));
 
@@ -303,7 +304,7 @@ async function handleCancellationSelection(
   await sendCancellationOptions(
     phoneNumber,
     0,
-    `Cancelled booking #${booking.id} for ${booking.doctor_name} on ${booking.booking_date} at ${booking.booking_time}. Select another booking or choose Done.`,
+    `Cancelled booking #${booking.id} for ${booking.doctor_name} on ${displayDate(booking.booking_date)} at ${booking.booking_time}. Select another booking or choose Done.`,
   );
 }
 
@@ -514,12 +515,12 @@ export async function processTextMessage(
     const booking = await createBooking(state, phoneNumber, patientAge, messageId);
     await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
     await sendReply(phoneNumber,
-      `Booking confirmed!\nDoctor: ${state.doctorName}\nDate: ${state.bookingDate}\nTime: ${state.bookingTime}\nPatient: ${state.patientName}\nToken number: ${booking.tokenNumber}\n${booking.remaining} slot(s) remain for this time.`);
+      `Booking confirmed!\nDoctor: ${state.doctorName}\nDate: ${displayDate(state.bookingDate ?? "")}\nTime: ${state.bookingTime}\nPatient: ${state.patientName}\nToken number: ${booking.tokenNumber}\n${booking.remaining} slot(s) remain for this time.`);
   } catch (error) {
     if (error instanceof Error && error.message === "SLOT_FULL") {
       await saveConversation(phoneNumber, "time", state);
       await sendReply(phoneNumber,
-        `That time is full for ${state.bookingDate}. Please choose another available time.`);
+        `That time is full for ${state.bookingDate ? displayDate(state.bookingDate) : "your selected date"}. Please choose another available time.`);
       await sendTimeOptions(phoneNumber, state, state.timePageOffset ?? 0);
       return;
     }

@@ -635,7 +635,8 @@ Conversation Steps:
   2. Bot normalizes the phone number and returns the next five dates matching
      available_days for the matching doctor. Include a country code when possible;
      Indian 10-digit and 91-prefixed numbers are both accepted.
-  3. Dates are presented as a WhatsApp interactive list; the user taps a date.
+    3. Dates are presented as a WhatsApp interactive list in dd/mm/yyyy format;
+      the user taps a date. Stored dates remain ISO formatted in the database.
   4. Start times are generated every 30 minutes within consultation_time and
     presented as a WhatsApp interactive list; the user taps a time.
   5. The user types the patient's full name and age when prompted.
