@@ -23,6 +23,13 @@ Description:
 Headers:
   Content-Type: application/json
 
+Timing Diagnostics:
+  Successful responses include a Server-Timing header with durations in milliseconds
+  for duplicate-doctor-lookup, password-hashing, doctor-insert,
+  OTP-generation-and-hashing, OTP-insert, verification-email-send, and total.
+  The same stage durations are written to the server logs. Timings vary with
+  database connection warmness and SMTP response time.
+
 Request Body Fields:
   - name (string, required): Full name of the doctor
   - email (string, required): Unique email address
