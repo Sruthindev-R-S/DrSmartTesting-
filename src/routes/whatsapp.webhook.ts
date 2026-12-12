@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Request, Response, Router } from "express";
+import prisma from "../config/prisma.js";
 import { sendWhatsAppMessage } from "../services/whatsapp.js";
 
 const router = Router();
@@ -37,13 +38,45 @@ async function processWebhookEvent(body: WhatsAppWebhookBody): Promise<void> {
   if (!message?.from) return;
 
   if (message.type === "text" && typeof message.text?.body === "string") {
-    console.log(`Message from ${message.from}: ${message.text.body}`);
-    if (message.text.body.trim().toLowerCase() === "hi") {
+    const text = message.text.body.trim();
+    console.log(`Message from ${message.from}: ${text}`);
+
+    if (text.toLowerCase() === "hi") {
       await sendWhatsAppMessage({
         to: message.from,
-        message: "Hello! How can DrSmart help you today?",
+        message: "Hello! Please enter the doctor's booking number to find their name and available days.",
       });
+      return;
     }
+
+    const doctorId = Number(text);
+    if (/^\d+$/.test(text) && Number.isSafeInteger(doctorId) && doctorId > 0) {
+      const doctor = await prisma.doctor.findUnique({
+        where: { id: doctorId },
+        select: { name: true, available_days: true },
+      });
+
+      const availableDays = doctor
+        ? Array.isArray(doctor.available_days)
+          ? doctor.available_days.map(String).join(", ")
+          : typeof doctor.available_days === "string"
+            ? doctor.available_days
+            : JSON.stringify(doctor.available_days)
+        : "";
+
+      await sendWhatsAppMessage({
+        to: message.from,
+        message: doctor
+          ? `Doctor: ${doctor.name}\nAvailable days: ${availableDays || "Not provided"}`
+          : "No doctor was found with that booking number. Please check the number and try again.",
+      });
+      return;
+    }
+
+    await sendWhatsAppMessage({
+      to: message.from,
+      message: "Send 'Hi' to start, or enter the doctor's booking number.",
+    });
     return;
   }
 
