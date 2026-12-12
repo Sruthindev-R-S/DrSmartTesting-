@@ -1,20 +1,31 @@
 import { Request, Response, Router } from "express";
-import { prisma } from "../config/prisma.js";
+import prisma, { pool } from "../config/prisma.js";
+import { authenticateToken, type AuthenticatedRequest } from "../middleware/auth.js";
 const router = Router();
 
-router.get("/booking", async (req: Request, res: Response) => {
-    const patient_phone = req.query.patient_phone as string;
-    const doctor_id = req.query.doctor_id as string;
-    
-    if (!patient_phone && !doctor_id) {
-        return res.status(400).json({ message: "Missing required query parameter: patient_phone or doctor_id" });
-    }
+router.get("/booking", authenticateToken, async (req: Request, res: Response) => {
     try {
+        const auth = (req as AuthenticatedRequest).auth;
+        if (!auth) {
+            return res.status(401).json({ message: "Authentication required" });
+        }
+
+        let where: { patient_phone?: string; doctor_id?: string };
+        if (auth.role === "doctor") {
+            where = { doctor_id: String(auth.id) };
+        } else {
+            const user = await pool.query<{ phone_number: string }>(
+                'SELECT "phone_number" FROM "user" WHERE "id" = $1',
+                [auth.id],
+            );
+            if (!user.rows[0]) {
+                return res.status(401).json({ message: "Account not found" });
+            }
+            where = { patient_phone: user.rows[0].phone_number };
+        }
+
         const bookings = await prisma.bookings.findMany({
-            where: {
-                ...(patient_phone ? { patient_phone } : {}),
-                ...(doctor_id ? { doctor_id } : {}),
-            },
+            where,
             orderBy: { id: "asc" },
         });
         return res.status(200).json(bookings);

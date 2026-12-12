@@ -5,6 +5,13 @@
 Base URL: http://localhost:3000
 Content-Type: application/json
 
+Authentication:
+  Configure JWT_SECRET as a private random secret of at least 32 characters on
+  the server (including Render). JWT_EXPIRES_IN is optional and defaults to 1h.
+  Doctor and user login responses return an accessToken. Send it on protected
+  requests as: Authorization: Bearer <accessToken>. Tokens include the account
+  role and ID; clients must not choose or modify those identity values.
+
 ================================================================================
                                 DOCTOR ENDPOINTS
 ================================================================================
@@ -153,6 +160,9 @@ Responses:
   - 200 OK
     {
       "message": "Login successful",
+      "accessToken": "<JWT>",
+      "tokenType": "Bearer",
+      "expiresIn": "1h",
       "doctor": {
         "id": 1,
         "name": "Dr. Sarah Johnson",
@@ -384,6 +394,9 @@ Responses:
   - 200 OK
     {
       "message": "Login successful",
+      "accessToken": "<JWT>",
+      "tokenType": "Bearer",
+      "expiresIn": "1h",
       "user": {
         "id": 1,
         "name": "Alice Smith",
@@ -484,17 +497,17 @@ Responses:
 Endpoint: GET /user/booking
 File: src/routes/booking.find.ts
 Description:
-  Retrieves all appointments/bookings associated with a patient's phone number
-  or a doctor's ID. Returns all booking fields including the assigned `token_number`.
+  Requires a valid JWT. Users receive bookings matching their account phone number;
+  doctors receive bookings matching their doctor ID. Identity is taken from the
+  token, not from caller-provided query parameters. Returns all booking fields
+  including the assigned `token_number`.
 
-Query Parameters:
-  - patient_phone (string, optional): Phone number of the patient
-  - doctor_id (string, optional): Doctor ID
+Headers:
+  Authorization: Bearer <accessToken>
 
 Example Request:
-  GET /user/booking?patient_phone=9876543211
-  OR
-  GET /user/booking?doctor_id=1
+  GET /user/booking
+  Authorization: Bearer <accessToken>
 
 Responses:
   - 200 OK
@@ -513,9 +526,9 @@ Responses:
       }
     ]
 
-  - 400 Bad Request (Missing patient_phone or doctor_id query parameter)
+  - 401 Unauthorized (Missing, invalid, or expired token)
     {
-      "message": "Missing required query parameter: patient_phone or doctor_id"
+      "message": "Bearer token required"
     }
 
   - 500 Internal Server Error

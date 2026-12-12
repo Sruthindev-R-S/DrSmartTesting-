@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { prisma } from "../config/prisma.js";
 import { verifyPassword } from "../utils/argon2.js";
+import { createAccessToken } from "../middleware/auth.js";
 
 const router = Router();
 
@@ -70,6 +71,9 @@ router.post("/login", async (req: Request, res: Response) => {
         setTimingHeader();
         return res.status(200).json({
             message: "Login successful",
+            accessToken: createAccessToken(doctor.id, "doctor"),
+            tokenType: "Bearer",
+            expiresIn: process.env.JWT_EXPIRES_IN || "1h",
             doctor: {
                 id: doctor.id,
                 name: doctor.name,
