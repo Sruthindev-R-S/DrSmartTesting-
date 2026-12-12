@@ -8,7 +8,7 @@ const router = Router();
 const CONVERSATION_TTL_MINUTES = 30;
 const MAX_BOOKING_CAPACITY = 2_147_483_647;
 
-type BookingStep = "doctor" | "date" | "time" | "patient_name" | "patient_age";
+type BookingStep = "doctor" | "date" | "time" | "patient_name" | "patient_age" | "cancel_select";
 
 interface BookingState {
   doctorId?: number;
@@ -16,6 +16,7 @@ interface BookingState {
   availableDates?: string[];
   availableTimes?: string[];
   timePageOffset?: number;
+  cancelPageOffset?: number;
   consultationTime?: string;
   bookingDate?: string;
   bookingTime?: string;
@@ -205,6 +206,107 @@ async function sendTimeOptions(
   });
 }
 
+interface CancellationBooking {
+  id: number;
+  booking_date: string;
+  booking_time: string;
+  doctor_name: string;
+  token_number: number;
+}
+
+async function sendCancellationOptions(
+  phoneNumber: string,
+  pageOffset = 0,
+  notice = "Select a booking to cancel, or choose Done.",
+): Promise<void> {
+  const result = await pool.query<CancellationBooking>(
+    `SELECT "id", "booking_date", "booking_time", "doctor_name", "token_number"
+     FROM "bookings"
+     WHERE "patient_phone" = $1
+     ORDER BY "booking_date", "booking_time", "id"`,
+    [phoneNumber],
+  );
+
+  if (!result.rows.length) {
+    await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
+    await sendReply(phoneNumber, "You have no bookings to cancel.");
+    return;
+  }
+
+  const pageSize = 7;
+  const maxOffset = Math.floor((result.rows.length - 1) / pageSize) * pageSize;
+  const safeOffset = Math.min(Math.max(0, pageOffset), maxOffset);
+  const pageRows = result.rows.slice(safeOffset, safeOffset + pageSize).map((booking) => ({
+    id: `cancel-booking:${booking.id}`,
+    title: `#${booking.id} ${booking.booking_date}`.slice(0, 24),
+    description: `${booking.doctor_name} at ${booking.booking_time} (token ${booking.token_number})`.slice(0, 72),
+  }));
+
+  const rows: Array<{ id: string; title: string; description?: string }> = [...pageRows];
+  if (safeOffset > 0) {
+    rows.push({ id: `cancel-page:${safeOffset - pageSize}`, title: "Previous bookings" });
+  }
+  if (safeOffset + pageSize < result.rows.length) {
+    rows.push({ id: `cancel-page:${safeOffset + pageSize}`, title: "More bookings" });
+  }
+  rows.push({ id: "cancel-done", title: "Done" });
+
+  await saveConversation(phoneNumber, "cancel_select", { cancelPageOffset: safeOffset });
+  await sendWhatsAppListMessage({
+    to: phoneNumber,
+    message: `${notice} (${result.rows.length} total)`,
+    buttonLabel: "Manage bookings",
+    sectionTitle: "Your bookings",
+    rows,
+  });
+}
+
+async function handleCancellationSelection(
+  phoneNumber: string,
+  selection: string,
+): Promise<void> {
+  if (selection === "cancel-done") {
+    await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
+    await sendReply(phoneNumber, "Done. Your remaining bookings were not changed.");
+    return;
+  }
+
+  if (selection.startsWith("cancel-page:")) {
+    const offset = Number(selection.slice("cancel-page:".length));
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      await sendReply(phoneNumber, "That page selection is invalid. Send /cancel to try again.");
+      return;
+    }
+    await sendCancellationOptions(phoneNumber, offset);
+    return;
+  }
+
+  const bookingId = Number(selection.slice("cancel-booking:".length));
+  if (!selection.startsWith("cancel-booking:") || !Number.isSafeInteger(bookingId) || bookingId < 1) {
+    await sendReply(phoneNumber, "That booking selection is invalid. Send /cancel to try again.");
+    return;
+  }
+
+  const deleted = await pool.query<CancellationBooking>(
+    `DELETE FROM "bookings"
+     WHERE "id" = $1 AND "patient_phone" = $2
+     RETURNING "id", "booking_date", "booking_time", "doctor_name", "token_number"`,
+    [bookingId, phoneNumber],
+  );
+
+  if (!deleted.rowCount) {
+    await sendCancellationOptions(phoneNumber, 0, "That booking is no longer available to cancel.");
+    return;
+  }
+
+  const booking = deleted.rows[0];
+  await sendCancellationOptions(
+    phoneNumber,
+    0,
+    `Cancelled booking #${booking.id} for ${booking.doctor_name} on ${booking.booking_date} at ${booking.booking_time}. Select another booking or choose Done.`,
+  );
+}
+
 async function createBooking(
   state: BookingState,
   patientPhone: string,
@@ -265,6 +367,11 @@ export async function processTextMessage(
   text: string,
 ): Promise<void> {
   const normalizedText = text.trim();
+  if (normalizedText.toLowerCase() === "/cancel") {
+    await sendCancellationOptions(phoneNumber);
+    return;
+  }
+
   if (normalizedText.toLowerCase() === "hi" || normalizedText.toLowerCase() === "restart") {
     await saveConversation(phoneNumber, "doctor", {});
     await sendReply(phoneNumber, "Welcome! Enter the doctor's registered phone number to see available dates.");
@@ -279,6 +386,11 @@ export async function processTextMessage(
   }
 
   const { step, state } = conversation;
+
+  if (step === "cancel_select") {
+    await handleCancellationSelection(phoneNumber, normalizedText);
+    return;
+  }
 
   if (step === "doctor") {
     const doctorPhone = normalizedText.replace(/\D/g, "");

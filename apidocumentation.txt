@@ -642,6 +642,12 @@ Conversation Steps:
   6. The booking is created and the bot confirms the date, time, token number,
      and remaining capacity for that doctor/date/time.
 
+Booking Cancellation:
+  Send /cancel at any time to receive a paginated interactive list of bookings
+  associated with the sender's WhatsApp phone number. Tap a booking to delete it;
+  the server verifies ownership using both the booking ID and sender phone before
+  deletion. Choose Done to leave remaining bookings unchanged.
+
 Capacity Rules:
   Doctor.count is the maximum bookings allowed for each exact doctor, date, and
   time combination. Each successful booking consumes one place. A PostgreSQL
