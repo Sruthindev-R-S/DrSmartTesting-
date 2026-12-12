@@ -5,7 +5,7 @@ import { pool } from "../config/prisma.js";
 import { sendWhatsAppListMessage, sendWhatsAppMessage } from "../services/whatsapp.js";
 
 const router = Router();
-const CONVERSATION_TTL_MINUTES = 30;
+const CONVERSATION_TTL_MINUTES = 23 * 60;
 const MAX_BOOKING_CAPACITY = 2_147_483_647;
 
 type BookingStep = "doctor" | "date" | "time" | "patient_name" | "patient_age" | "cancel_select";

@@ -655,7 +655,7 @@ Capacity Rules:
   advisory lock serializes reservations for the same slot. When capacity is full,
   no booking is created; the bot asks the user to choose another time or restart
   to select another date. Conversation state is stored in the database and expires
-  after 30 minutes of inactivity.
+  after 23 hours of inactivity.
 
 Webhook Security:
   GET requests use WHATSAPP_VERIFY_TOKEN for Meta's subscription challenge.
