@@ -1,0 +1,65 @@
+DRSMART JWT SETUP
+=================
+
+1. Server configuration
+
+Set these environment variables locally and in Render:
+
+  JWT_SECRET=<private random secret, at least 32 characters>
+  JWT_EXPIRES_IN=1h
+
+Generate a secret locally with:
+
+  openssl rand -base64 48
+
+Keep the generated value private. Do not commit it, put it in frontend code, or
+send it in API requests. Use the same JWT_SECRET on every running backend
+instance. Changing the secret invalidates all previously issued tokens.
+JWT_EXPIRES_IN is optional; the default is 1h. Values such as 30m or 1d are
+supported by jsonwebtoken.
+
+2. Login and token response
+
+Doctor login:
+
+  POST /dr/login
+
+Successful login returns accessToken, tokenType ("Bearer"), expiresIn, and the
+doctor profile. The signed token includes the doctor role and database ID.
+
+Patient login is implemented at POST /user/login, but its route is currently
+commented out in src/server.ts. Mount userLoginRoutes there before using patient
+login in the running server.
+
+Successful patient login returns accessToken, tokenType ("Bearer"), expiresIn,
+and the user profile. The signed token includes the user role and database ID.
+
+Tokens are signed with HS256 and verified with the expected issuer and audience.
+Clients must treat the token as opaque; never construct or edit its claims.
+
+3. Calling a protected endpoint
+
+Send the access token in the Authorization header:
+
+  Authorization: Bearer <accessToken>
+
+The currently mounted protected endpoint is:
+
+  GET /user/booking
+
+The response is scoped using the verified token identity, not query parameters:
+
+  - Doctor token: returns bookings whose doctor_id matches the doctor's ID.
+  - User token: returns bookings for the phone number on that user account.
+
+Requests without a token, with an invalid token, or with an expired token return
+HTTP 401. Do not send email or password again on protected requests.
+
+4. Current scope
+
+The shared authenticateToken middleware is in src/middleware/auth.ts. Doctor
+registration, email verification, and login remain public. Booking lookup is
+protected. Other routes should be mounted with authenticateToken before they
+are used for account-specific operations. User registration/login and several
+user routes are currently disabled in src/server.ts; enabling them is a separate
+route-mounting change.
