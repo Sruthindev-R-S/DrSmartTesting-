@@ -22,14 +22,31 @@ export async function Book(
     const slotKey = `${doctor.id}:${bookingDate}:${bookingTime}`;
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [slotKey]);
 
-    const usageResult = await client.query<{ used: number; latest_token: number }>(
-      `SELECT COUNT(*)::integer AS "used", COALESCE(MAX("token_number"), 0)::integer AS "latest_token"
+    const usageResult = await client.query<{ used: number }>(
+      `SELECT COUNT(*)::integer AS "used"
        FROM "bookings"
        WHERE "doctor_id" = $1 AND "booking_date" = $2 AND "booking_time" = $3`,
       [String(doctor.id), bookingDate, bookingTime],
     );
     const used = usageResult.rows[0]?.used ?? 0;
     if (used >= doctor.count) throw new Error("No booking slots available");
+
+    const tokenResult = await client.query<{ token_number: number }>(
+      `SELECT slot.token_number::integer AS "token_number"
+       FROM generate_series(1, $4::integer) AS slot(token_number)
+       WHERE NOT EXISTS (
+         SELECT 1 FROM "bookings" AS existing
+         WHERE existing."doctor_id" = $1
+           AND existing."booking_date" = $2
+           AND existing."booking_time" = $3
+           AND existing."token_number" = slot.token_number
+       )
+       ORDER BY slot.token_number
+       LIMIT 1`,
+      [String(doctor.id), bookingDate, bookingTime, used + 1],
+    );
+    const tokenNumber = tokenResult.rows[0]?.token_number;
+    if (!tokenNumber) throw new Error("No booking slots available");
 
     const bookingResult = await client.query(
       `INSERT INTO "bookings" (
@@ -38,7 +55,7 @@ export async function Book(
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, false)
       RETURNING *`,
       [patientName, bookingType, doctor.name, bookingDate, patientAge, bookingTime,
-        patientPhone, String(doctor.id), (usageResult.rows[0]?.latest_token ?? 0) + 1],
+        patientPhone, String(doctor.id), tokenNumber],
     );
 
     await client.query("COMMIT");

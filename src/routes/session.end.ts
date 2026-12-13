@@ -1,5 +1,5 @@
 import { Request,Response,Router } from "express";
-import { prisma } from "../config/prisma.js";
+import { pool } from "../config/prisma.js";
 
 const router = Router();
 
@@ -10,31 +10,44 @@ router.post("/session-end", async (req: Request, res: Response) => {
             return res.status(400).json({ message: "Missing required fields" });
         }
 
-        const doctor = await prisma.doctor.findUnique({
-            where: { phone_number: String(doctor_phone) },
-            select: { id: true },
-        });
-        if (!doctor) {
-            return res.status(404).json({ message: "Booking not found" });
-        }
-
-        const booking = await prisma.bookings.findFirst({
-            where: {
-                doctor_id: String(doctor.id),
-                booking_date: String(booking_date),
-                booking_time: String(booking_time)
+        const client = await pool.connect();
+        try {
+            await client.query("BEGIN");
+            const doctor = await client.query<{ id: number }>(
+                'SELECT "id" FROM "Doctor" WHERE "phone_number" = $1',
+                [String(doctor_phone)],
+            );
+            if (!doctor.rows[0]) {
+                await client.query("ROLLBACK");
+                return res.status(404).json({ message: "Booking not found" });
             }
-        });
 
-        if (!booking) {
-            return res.status(404).json({ message: "Booking not found" });
-        }
-
-        await prisma.bookings.delete({
-            where: {
-                id: booking.id
+            const doctorId = doctor.rows[0].id;
+            const slotKey = `${doctorId}:${String(booking_date)}:${String(booking_time)}`;
+            await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [slotKey]);
+            const booking = await client.query<{ id: number }>(
+                `SELECT "id" FROM "bookings"
+                 WHERE "doctor_id" = $1 AND "booking_date" = $2 AND "booking_time" = $3
+                 ORDER BY "id" ASC LIMIT 1 FOR UPDATE`,
+                [String(doctorId), String(booking_date), String(booking_time)],
+            );
+            if (!booking.rows[0]) {
+                await client.query("COMMIT");
+                return res.status(404).json({ message: "Booking not found" });
             }
-        });
+
+            await client.query(
+                `DELETE FROM "bookings"
+                 WHERE "id" = $1`,
+                [booking.rows[0].id],
+            );
+            await client.query("COMMIT");
+        } catch (error) {
+            await client.query("ROLLBACK");
+            throw error;
+        } finally {
+            client.release();
+        }
 
         return res.status(200).json({ message: "Session ended successfully" });
     } catch (error) {

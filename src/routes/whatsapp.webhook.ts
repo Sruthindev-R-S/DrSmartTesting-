@@ -288,12 +288,37 @@ async function handleCancellationSelection(
     return;
   }
 
-  const deleted = await pool.query<CancellationBooking>(
-    `DELETE FROM "bookings"
-     WHERE "id" = $1 AND "patient_phone" = $2
-     RETURNING "id", "booking_date", "booking_time", "doctor_name", "token_number"`,
-    [bookingId, phoneNumber],
-  );
+  const client: PoolClient = await pool.connect();
+  let deleted: { rows: CancellationBooking[]; rowCount: number | null };
+  try {
+    await client.query("BEGIN");
+    const bookingResult = await client.query<CancellationBooking & { doctor_id: string }>(
+      `SELECT "id", "doctor_id", "booking_date", "booking_time", "doctor_name", "token_number"
+       FROM "bookings" WHERE "id" = $1 AND "patient_phone" = $2 FOR UPDATE`,
+      [bookingId, phoneNumber],
+    );
+
+    if (!bookingResult.rows[0]) {
+      await client.query("COMMIT");
+      deleted = { rows: [], rowCount: 0 };
+    } else {
+      const booking = bookingResult.rows[0];
+      const slotKey = `${booking.doctor_id}:${booking.booking_date}:${booking.booking_time}`;
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [slotKey]);
+      deleted = await client.query<CancellationBooking>(
+        `DELETE FROM "bookings"
+         WHERE "id" = $1 AND "patient_phone" = $2
+         RETURNING "id", "booking_date", "booking_time", "doctor_name", "token_number"`,
+        [bookingId, phoneNumber],
+      );
+      await client.query("COMMIT");
+    }
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 
   if (!deleted.rowCount) {
     await sendCancellationOptions(phoneNumber, 0, "That booking is no longer available to cancel.");
@@ -331,8 +356,8 @@ async function createBooking(
     const doctor = doctorResult.rows[0];
     if (!doctor) throw new Error("DOCTOR_NOT_FOUND");
 
-    const usageResult = await client.query<{ used: number; latest_token: number }>(
-      `SELECT COUNT(*)::integer AS "used", COALESCE(MAX("token_number"), 0)::integer AS "latest_token"
+    const usageResult = await client.query<{ used: number }>(
+      `SELECT COUNT(*)::integer AS "used"
        FROM "bookings"
        WHERE "doctor_id" = $1 AND "booking_date" = $2 AND "booking_time" = $3`,
       [String(state.doctorId), state.bookingDate, state.bookingTime],
@@ -341,7 +366,23 @@ async function createBooking(
     const capacity = Math.min(doctor.count, MAX_BOOKING_CAPACITY);
     if (used >= capacity) throw new Error("SLOT_FULL");
 
-    const tokenNumber = (usageResult.rows[0]?.latest_token ?? 0) + 1;
+    const tokenResult = await client.query<{ token_number: number }>(
+      `SELECT slot.token_number::integer AS "token_number"
+       FROM generate_series(1, $4::integer) AS slot(token_number)
+       WHERE NOT EXISTS (
+         SELECT 1 FROM "bookings" AS existing
+         WHERE existing."doctor_id" = $1
+           AND existing."booking_date" = $2
+           AND existing."booking_time" = $3
+           AND existing."token_number" = slot.token_number
+       )
+       ORDER BY slot.token_number
+       LIMIT 1`,
+      [String(state.doctorId), state.bookingDate, state.bookingTime, used + 1],
+    );
+    const tokenNumber = tokenResult.rows[0]?.token_number;
+    if (!tokenNumber) throw new Error("SLOT_FULL");
+
     await client.query(
       `INSERT INTO "bookings" (
         "patient_name", "booking_type", "doctor_name", "booking_date", "patient_age",

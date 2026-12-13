@@ -7,8 +7,8 @@ export async function GenerateBookingToken(doctorPhone: string, bookingDate?: st
     );
     if (!doctor.rows[0]) throw new Error("Doctor not found");
 
-    const result = await pool.query<{ next_token: number }>(
-        `SELECT COALESCE(MAX("token_number"), 0)::integer + 1 AS "next_token"
+    const result = await pool.query<{ token_number: number }>(
+        `SELECT "token_number"
          FROM "bookings"
          WHERE "doctor_id" = $1
          ${bookingDate && bookingTime ? 'AND "booking_date" = $2 AND "booking_time" = $3' : ""}`,
@@ -16,5 +16,8 @@ export async function GenerateBookingToken(doctorPhone: string, bookingDate?: st
             ? [String(doctor.rows[0].id), bookingDate, bookingTime]
             : [String(doctor.rows[0].id)],
     );
-    return result.rows[0].next_token;
+    const usedTokens = new Set(result.rows.map((booking) => booking.token_number));
+    let tokenNumber = 1;
+    while (usedTokens.has(tokenNumber)) tokenNumber += 1;
+    return tokenNumber;
 }
