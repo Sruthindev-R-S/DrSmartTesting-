@@ -43,6 +43,9 @@ router.post("/booking", async (req: Request, res: Response) => {
         if (error instanceof Error && error.message === "No booking slots available") {
             return res.status(409).json({ message: error.message });
         }
+        if (error instanceof Error && error.message === "Booking slot has already ended") {
+            return res.status(409).json({ message: error.message });
+        }
         console.error(error);
         return res.status(500).json({ message: "Internal server error" });
     }

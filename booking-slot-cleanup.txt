@@ -1,0 +1,24 @@
+COMPLETED BOOKING SLOT CLEANUP
+==============================
+
+The cleanup removes booking rows for one exact doctor ID, date, and appointment
+start time. It refuses to delete a slot until its 30-minute appointment window
+has ended. The default timezone is Asia/Kolkata; set BOOKING_TIME_ZONE on the
+server if the clinic uses a different timezone.
+
+Run from the project directory:
+
+  npm run cleanup:booking-slot -- <doctorId> <YYYY-MM-DD> "<HH:MM AM/PM>"
+
+Example:
+
+  npm run cleanup:booking-slot -- 13 2026-12-12 "10:00 AM"
+
+The command uses DATABASE_URL from the environment, acquires the same slot lock
+as booking creation, and prints how many rows were deleted. Cleanup is permanent;
+verify the doctor ID, date, and time before running it. Run it after the selected
+slot has ended. The cleaner does not run automatically; schedule this command
+with an authorized job runner if automatic cleanup is needed.
+
+Booking creation also rejects appointment slots whose 30-minute window has
+already ended, so a cleaned completed slot cannot be booked again.

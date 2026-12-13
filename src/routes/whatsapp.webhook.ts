@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { Request, Response, Router } from "express";
 import type { PoolClient } from "pg";
 import { pool } from "../config/prisma.js";
+import { isBookingSlotOver } from "../services/booking.cleanup.js";
 import { sendWhatsAppListMessage, sendWhatsAppMessage } from "../services/whatsapp.js";
 
 const router = Router();
@@ -342,6 +343,7 @@ async function createBooking(
   if (!state.doctorId || !state.doctorName || !state.bookingDate || !state.bookingTime || !state.patientName) {
     throw new Error("Booking conversation is missing required state");
   }
+  if (isBookingSlotOver(state.bookingDate, state.bookingTime)) throw new Error("SLOT_PASSED");
 
   const client: PoolClient = await pool.connect();
   try {
@@ -558,6 +560,11 @@ export async function processTextMessage(
     await sendReply(phoneNumber,
       `Booking confirmed!\nDoctor: ${state.doctorName}\nDate: ${displayDate(state.bookingDate ?? "")}\nTime: ${state.bookingTime}\nPatient: ${state.patientName}\nToken number: ${booking.tokenNumber}\n${booking.remaining} slot(s) remain for this time.`);
   } catch (error) {
+    if (error instanceof Error && error.message === "SLOT_PASSED") {
+      await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
+      await sendReply(phoneNumber, "That appointment time has already passed. Send 'Hi' to choose a new date and time.");
+      return;
+    }
     if (error instanceof Error && error.message === "SLOT_FULL") {
       await saveConversation(phoneNumber, "time", state);
       await sendReply(phoneNumber,

@@ -1,4 +1,5 @@
 import { pool } from "../config/prisma.js";
+import { isBookingSlotOver } from "../services/booking.cleanup.js";
 
 export async function Book(
   doctorPhone: string,
@@ -9,6 +10,10 @@ export async function Book(
   patientAge = 0,
   bookingType = "user",
 ) {
+  if (isBookingSlotOver(bookingDate, bookingTime)) {
+    throw new Error("Booking slot has already ended");
+  }
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");

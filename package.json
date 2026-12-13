@@ -12,6 +12,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "prisma:format": "prisma format",
+    "cleanup:booking-slot": "tsx src/scripts/cleanup-booking-slot.ts",
     "prisma:validate": "prisma validate"
   },
   "keywords": [],
