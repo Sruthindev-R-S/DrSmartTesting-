@@ -19,6 +19,7 @@ interface BookingState {
   timePageOffset?: number;
   cancelPageOffset?: number;
   consultationTime?: string;
+  consultationTimes?: string[];
   bookingDate?: string;
   bookingTime?: string;
   patientName?: string;
@@ -63,19 +64,21 @@ function parseAvailableDays(value: unknown): string[] {
   return [];
 }
 
-function nextAvailableDates(days: string[], count = 5): string[] {
+function nextAvailableDates(days: string[], count = 5, leaveDates: string[] = []): string[] {
   const dayNumbers = new Set(
     days.map((day) => day.trim().slice(0, 3).toLowerCase()).map((day) =>
       ({ sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 })[day]
     ).filter((day): day is number => day !== undefined),
   );
   const dates: string[] = [];
+  const excludedDates = new Set(leaveDates);
   const date = new Date();
   date.setUTCHours(0, 0, 0, 0);
   date.setUTCDate(date.getUTCDate() + 1);
 
   for (let offset = 0; offset < 60 && dates.length < count; offset += 1) {
-    if (dayNumbers.has(date.getUTCDay())) dates.push(date.toISOString().slice(0, 10));
+    const isoDate = date.toISOString().slice(0, 10);
+    if (dayNumbers.has(date.getUTCDay()) && !excludedDates.has(isoDate)) dates.push(isoDate);
     date.setUTCDate(date.getUTCDate() + 1);
   }
 
@@ -116,6 +119,18 @@ function isWithinConsultationTime(time: string, consultationTime: string): boole
   return start !== null && end !== null && inputMinutes >= start && inputMinutes < end;
 }
 
+function parseConsultationTimes(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
+  if (typeof value !== "string") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === "string");
+  } catch {
+    return [value];
+  }
+  return [value];
+}
+
 function formatTime(minutes: number): string {
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
@@ -124,19 +139,19 @@ function formatTime(minutes: number): string {
   return `${hour12}:${String(minute).padStart(2, "0")} ${meridiem}`;
 }
 
-function createTimeSlots(consultationTime: string): string[] {
-  const range = consultationTime.match(/(.+?)\s*(?:-|–|to)\s*(.+)/i);
-  if (!range) return [];
+function createTimeSlots(consultationTimes: string[]): string[] {
+  const slots = new Set<string>();
+  for (const consultationTime of consultationTimes) {
+    const range = consultationTime.match(/(.+?)\s*(?:-|–|to)\s*(.+)/i);
+    if (!range) continue;
 
-  const start = parseClockMinutes(range[1]);
-  const end = parseClockMinutes(range[2]);
-  if (start === null || end === null || end <= start) return [];
+    const start = parseClockMinutes(range[1]);
+    const end = parseClockMinutes(range[2]);
+    if (start === null || end === null || end <= start) continue;
 
-  const slots: string[] = [];
-  for (let minutes = start; minutes < end; minutes += 30) {
-    slots.push(formatTime(minutes));
+    for (let minutes = start; minutes < end; minutes += 30) slots.add(formatTime(minutes));
   }
-  return slots;
+  return [...slots].sort((left, right) => parseClockMinutes(left)! - parseClockMinutes(right)!);
 }
 
 async function saveConversation(
@@ -450,8 +465,8 @@ export async function processTextMessage(
       phoneCandidates.push(`91${doctorPhone}`);
     }
 
-    const result = await pool.query<{ id: number; name: string; available_days: unknown; consultation_time: unknown }>(
-      `SELECT "id", "name", "available_days", "consultation_time" FROM "Doctor"
+    const result = await pool.query<{ id: number; name: string; available_days: unknown; consultation_time: unknown; leave_dates: unknown }>(
+      `SELECT "id", "name", "available_days", "consultation_time", "leave_dates" FROM "Doctor"
        WHERE regexp_replace("phone_number", '[^0-9]', '', 'g') = ANY($1::text[])
        LIMIT 1`,
       [phoneCandidates],
@@ -462,10 +477,13 @@ export async function processTextMessage(
       return;
     }
 
-    const dates = nextAvailableDates(parseAvailableDays(doctor.available_days));
-    const consultationTime = typeof doctor.consultation_time === "string"
-      ? doctor.consultation_time
-      : JSON.stringify(doctor.consultation_time);
+    const dates = nextAvailableDates(
+      parseAvailableDays(doctor.available_days),
+      5,
+      Array.isArray(doctor.leave_dates) ? doctor.leave_dates.map(String) : [],
+    );
+    const consultationTimes = parseConsultationTimes(doctor.consultation_time);
+    const consultationTime = consultationTimes.join(", ");
     if (!dates.length) {
       await sendReply(phoneNumber, "That doctor has no available days configured. Please contact the clinic.");
       return;
@@ -476,6 +494,7 @@ export async function processTextMessage(
       doctorName: doctor.name,
       availableDates: dates,
       consultationTime,
+      consultationTimes,
     };
     await saveConversation(phoneNumber, "date", nextState);
     await sendDateOptions(phoneNumber, doctor.name, dates);
@@ -496,7 +515,8 @@ export async function processTextMessage(
     }
 
     state.bookingDate = selectedDate;
-    state.availableTimes = createTimeSlots(state.consultationTime ?? "");
+    state.consultationTimes ??= state.consultationTime ? [state.consultationTime] : [];
+    state.availableTimes = createTimeSlots(state.consultationTimes);
     state.timePageOffset = 0;
     if (!state.availableTimes.length) {
       await sendReply(phoneNumber, `No selectable time slots are configured for ${state.consultationTime ?? "this doctor"}. Please contact the clinic.`);
@@ -524,7 +544,8 @@ export async function processTextMessage(
       ? normalizedText.slice("time:".length)
       : normalizedText;
     const availableTimes = state.availableTimes ?? [];
-    if (!state.consultationTime || !availableTimes.includes(selectedTime) || !isWithinConsultationTime(selectedTime, state.consultationTime)) {
+    const consultationTimes = state.consultationTimes ?? (state.consultationTime ? [state.consultationTime] : []);
+    if (!consultationTimes.length || !availableTimes.includes(selectedTime) || !consultationTimes.some((range) => isWithinConsultationTime(selectedTime, range))) {
       if (availableTimes.length) await sendTimeOptions(phoneNumber, state, state.timePageOffset ?? 0);
       else await sendReply(phoneNumber, `That time is outside consultation hours (${state.consultationTime ?? "not available"}). Send 'Hi' to start again.`);
       return;

@@ -912,8 +912,10 @@ export const DoctorScalarFieldEnum = {
   email: 'email',
   phone_number: 'phone_number',
   medical_qualifications: 'medical_qualifications',
+  specialty: 'specialty',
   available_days: 'available_days',
   consultation_time: 'consultation_time',
+  leave_dates: 'leave_dates',
   verified: 'verified',
   count: 'count'
 } as const

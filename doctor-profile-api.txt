@@ -1,0 +1,66 @@
+DOCTOR PROFILE EDIT API
+=======================
+
+Authentication
+--------------
+Both endpoints require a doctor JWT:
+
+  Authorization: Bearer <accessToken>
+
+Only a token with the doctor role can read or update the profile, and the doctor
+ID is taken from the verified token. The client cannot choose another doctor ID.
+
+Get profile
+-----------
+
+  GET /dr/profile
+
+Returns the authenticated doctor's editable profile fields and a read-only clinic
+reference derived from the doctor ID (for example, id 32 becomes DR-00032).
+The password and other credentials are never returned.
+
+Update profile
+--------------
+
+  PATCH /dr/profile
+  Content-Type: application/json
+
+Send only the fields to change. Supported fields:
+
+  - name: string, 1-120 characters
+  - email: valid email address
+  - phone_number: string containing 7-15 digits
+  - medical_qualifications: array of strings, or comma-separated string
+  - specialty: string, up to 120 characters
+  - consultation_time: array of session ranges, or a single range string
+  - leave_dates: array of real dates in YYYY-MM-DD format
+  - available_days: array containing Monday through Sunday names
+
+Example:
+
+  {
+    "name": "Sruthindev RS",
+    "medical_qualifications": ["MBBS", "MD"],
+    "specialty": "General Medicine",
+    "phone_number": "+91784569321",
+    "consultation_time": ["10:00 AM - 02:00 PM", "04:00 PM - 06:00 PM"],
+    "leave_dates": ["2026-12-24"],
+    "available_days": ["Monday", "Tuesday", "Wednesday", "Friday"]
+  }
+
+Updating email sets the doctor to unverified and sends a new verification OTP.
+The doctor must verify the new address through POST /dr/verify-email. The clinic
+reference is derived and cannot be changed through this endpoint.
+
+A successful request returns the updated doctor profile. HTTP 400 indicates
+invalid fields, HTTP 401 an invalid/expired/missing token, HTTP 403 a non-doctor
+token, HTTP 404 a missing doctor, HTTP 409 an email or phone already in use.
+If the email changed but the verification message could not be sent, HTTP 502
+indicates that the profile was saved and the new address still needs verification.
+
+Persistence
+-----------
+The schema migration 20261213100000_add_doctor_profile_fields adds specialty and
+leave_dates. consultation_time remains JSON so it can store one or multiple
+session ranges. WhatsApp booking reads available_days, leave_dates, and all
+consultation_time ranges when building date/time choices.

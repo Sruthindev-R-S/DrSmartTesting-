@@ -14,8 +14,10 @@ model Doctor {
   email                String   @unique
   phone_number         String   @unique
   medical_qualifications Json
+  specialty            String   @default("")
   available_days       Json
   consultation_time    Json
+  leave_dates          Json     @default("[]")
   verified             Boolean @default(false)
   count                Int      @default(0)
 }
