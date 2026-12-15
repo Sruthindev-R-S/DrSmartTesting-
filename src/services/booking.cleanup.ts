@@ -2,12 +2,11 @@ import type { PoolClient } from "pg";
 import { pool } from "../config/prisma.js";
 import {
   BookingValidationError,
-  parseLegacySingleTimeMinutes,
-  parseTimePeriod,
+  parseBookingTimeRange,
 } from "../utils/time.period.js";
 
 const BOOKING_SLOT_DURATION_MINUTES = 30;
-const DEFAULT_BOOKING_TIME_ZONE = "Asia/Kolkata";
+export const DEFAULT_BOOKING_TIME_ZONE = "Asia/Kolkata";
 const EXPIRED_DATE_LOCK_KEY = "bookings-cleanup:expired-date";
 const EXPIRED_SLOT_BATCH_SIZE = 100;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -19,18 +18,15 @@ interface ExpiredBookingSlotRow {
 }
 
 function bookingEndMinutes(value: string): number {
-  const period = parseTimePeriod(value);
-  if (period) return period.endMinutes;
-
-  const legacyStart = parseLegacySingleTimeMinutes(value);
-  if (legacyStart !== null) return legacyStart + BOOKING_SLOT_DURATION_MINUTES;
+  const range = parseBookingTimeRange(value, BOOKING_SLOT_DURATION_MINUTES);
+  if (range) return range.endMinutes;
 
   throw new BookingValidationError(
     "Booking time must use a time period such as 12 - 2 or 10:00 AM - 02:00 PM",
   );
 }
 
-function parseBookingDate(bookingDate: string): Date {
+export function parseBookingDate(bookingDate: string): Date {
   if (!ISO_DATE_REGEX.test(bookingDate)) {
     throw new BookingValidationError("Booking date must use YYYY-MM-DD format");
   }
@@ -41,7 +37,16 @@ function parseBookingDate(bookingDate: string): Date {
   return parsedDate;
 }
 
-function localDateAndMinutes(now: Date, timeZone: string): { date: string; minutes: number } {
+export function isValidIsoDate(value: string): boolean {
+  try {
+    parseBookingDate(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function localDateAndMinutes(now: Date, timeZone: string): { date: string; minutes: number } {
   if (Number.isNaN(now.getTime())) throw new Error("Invalid current time");
 
   const parts = new Intl.DateTimeFormat("en-CA", {

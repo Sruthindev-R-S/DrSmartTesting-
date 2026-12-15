@@ -14,12 +14,23 @@ export interface WhatsAppListRow {
   description?: string;
 }
 
+export interface WhatsAppReplyButton {
+  id: string;
+  title: string;
+}
+
 interface SendListOptions {
   to: string;
   message: string;
   buttonLabel: string;
   sectionTitle: string;
   rows: WhatsAppListRow[];
+}
+
+interface SendButtonsOptions {
+  to: string;
+  message: string;
+  buttons: WhatsAppReplyButton[];
 }
 
 async function sendPayload(to: string, payload: Record<string, unknown>) {
@@ -83,6 +94,37 @@ export async function sendWhatsAppListMessage({
         button: buttonLabel,
         sections: [{ title: sectionTitle, rows }],
       },
+    },
+  });
+}
+
+export async function sendWhatsAppButtonsMessage({
+  to,
+  message,
+  buttons,
+}: SendButtonsOptions) {
+  if (!message.trim() || buttons.length < 1 || buttons.length > 3) {
+    throw new Error("Invalid WhatsApp buttons message");
+  }
+
+  const formattedButtons = buttons.map((button) => {
+    const id = button.id.trim();
+    const title = button.title.trim();
+    if (!id || id.length > 256 || !title || title.length > 20) {
+      throw new Error("Invalid WhatsApp button option");
+    }
+    return {
+      type: "reply",
+      reply: { id, title },
+    };
+  });
+
+  return sendPayload(to, {
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: { text: message },
+      action: { buttons: formattedButtons },
     },
   });
 }

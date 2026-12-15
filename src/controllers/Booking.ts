@@ -1,6 +1,29 @@
+import type { Response } from "express";
 import { pool } from "../config/prisma.js";
 import { isBookingSlotOver } from "../services/booking.cleanup.js";
+import { isSlotOnLeave, parseDoctorLeaves } from "../utils/doctor.leave.js";
 import { BookingValidationError, requireTimePeriod } from "../utils/time.period.js";
+
+const BOOKING_CONFLICT_MESSAGES = new Set([
+  "No booking slots available",
+  "Booking slot has already ended",
+  "Doctor is on leave for this date",
+  "Doctor is on leave for this time slot",
+]);
+
+export function handleBookingRouteError(res: Response, error: unknown): Response {
+  if (error instanceof BookingValidationError) {
+    return res.status(400).json({ message: error.message });
+  }
+  if (error instanceof Error && error.message === "Doctor not found") {
+    return res.status(404).json({ message: error.message });
+  }
+  if (error instanceof Error && BOOKING_CONFLICT_MESSAGES.has(error.message)) {
+    return res.status(409).json({ message: error.message });
+  }
+  console.error(error);
+  return res.status(500).json({ message: "Internal server error" });
+}
 
 export async function Book(
   doctorPhone: string,
@@ -22,12 +45,21 @@ export async function Book(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const doctorResult = await client.query<{ id: number; name: string; count: number }>(
-      'SELECT "id", "name", "count" FROM "Doctor" WHERE "phone_number" = $1',
+    const doctorResult = await client.query<{ id: number; name: string; count: number; leave_dates: unknown }>(
+      'SELECT "id", "name", "count", "leave_dates" FROM "Doctor" WHERE "phone_number" = $1 FOR SHARE',
       [doctorPhone],
     );
     const doctor = doctorResult.rows[0];
     if (!doctor) throw new Error("Doctor not found");
+
+    const leaves = parseDoctorLeaves(doctor.leave_dates);
+    if (isSlotOnLeave(leaves, bookingDate, normalizedBookingTime)) {
+      throw new Error(
+        leaves.fullDates.has(bookingDate)
+          ? "Doctor is on leave for this date"
+          : "Doctor is on leave for this time slot",
+      );
+    }
 
     const slotKey = `${doctor.id}:${bookingDate}:${normalizedBookingTime}`;
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [slotKey]);

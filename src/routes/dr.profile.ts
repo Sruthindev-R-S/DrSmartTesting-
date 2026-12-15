@@ -1,7 +1,14 @@
 import { Request, Response, Router } from "express";
 import { pool } from "../config/prisma.js";
-import { authenticateToken, type AuthenticatedRequest } from "../middleware/auth.js";
+import { authenticateToken, requireDoctorId } from "../middleware/auth.js";
+import { isValidIsoDate } from "../services/booking.cleanup.js";
 import { sendEmail } from "../services/email.send.js";
+import {
+  listDoctorLeaveDates,
+  listDoctorTimeLeaves,
+  parseDoctorLeaves,
+  serializeDoctorLeaves,
+} from "../utils/doctor.leave.js";
 import { generateOTP, hashOTP } from "../utils/email.otp.js";
 import { BookingValidationError, parseTimePeriod } from "../utils/time.period.js";
 
@@ -15,6 +22,7 @@ const EDITABLE_FIELDS = new Set([
   "specialty",
   "consultation_time",
   "leave_dates",
+  "leave_slots",
   "available_days",
 ]);
 
@@ -31,20 +39,12 @@ interface DoctorProfileRow {
   verified: boolean;
 }
 
-function doctorIdFromRequest(req: Request, res: Response): number | null {
-  const auth = (req as AuthenticatedRequest).auth;
-  if (!auth || auth.role !== "doctor") {
-    res.status(403).json({ message: "Doctor account required" });
-    return null;
-  }
-  return auth.id;
-}
-
 function clinicReference(id: number): string {
   return `DR-${String(id).padStart(5, "0")}`;
 }
 
 function serializeProfile(doctor: DoctorProfileRow) {
+  const parsedLeaves = parseDoctorLeaves(doctor.leave_dates);
   return {
     id: doctor.id,
     clinic_ref: clinicReference(doctor.id),
@@ -54,7 +54,8 @@ function serializeProfile(doctor: DoctorProfileRow) {
     email: doctor.email,
     phone_number: doctor.phone_number,
     consultation_time: doctor.consultation_time,
-    leave_dates: doctor.leave_dates,
+    leave_dates: listDoctorLeaveDates(parsedLeaves),
+    leave_slots: listDoctorTimeLeaves(parsedLeaves),
     available_days: doctor.available_days,
     verified: doctor.verified,
   };
@@ -68,14 +69,8 @@ function normalizeStringList(value: unknown, field: string): string[] {
   return values.map((item) => item.trim()).filter(Boolean);
 }
 
-function isIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
 router.get("/profile", authenticateToken, async (req: Request, res: Response) => {
-  const doctorId = doctorIdFromRequest(req, res);
+  const doctorId = requireDoctorId(req, res);
   if (doctorId === null) return;
 
   try {
@@ -94,7 +89,7 @@ router.get("/profile", authenticateToken, async (req: Request, res: Response) =>
 });
 
 router.patch("/profile", authenticateToken, async (req: Request, res: Response) => {
-  const doctorId = doctorIdFromRequest(req, res);
+  const doctorId = requireDoctorId(req, res);
   if (doctorId === null) return;
 
   const body: unknown = req.body;
@@ -161,12 +156,34 @@ router.patch("/profile", authenticateToken, async (req: Request, res: Response) 
       addValue("consultation_time", sessions, true);
     }
 
+    let updatedFullLeaveDates: string[] | undefined;
     if ("leave_dates" in updates) {
       const leaveDates = normalizeStringList(updates.leave_dates, "leave_dates");
-      if (leaveDates.some((date) => !isIsoDate(date))) {
+      if (leaveDates.some((date) => !isValidIsoDate(date))) {
         return res.status(400).json({ message: "leave_dates must contain valid YYYY-MM-DD dates" });
       }
-      addValue("leave_dates", [...new Set(leaveDates)], true);
+      updatedFullLeaveDates = [...new Set(leaveDates)];
+    }
+
+    let updatedLeaveSlots: unknown[] | undefined;
+    if ("leave_slots" in updates) {
+      if (!Array.isArray(updates.leave_slots)) {
+        return res.status(400).json({ message: "leave_slots must be an array of { date, time } objects" });
+      }
+      for (const entry of updates.leave_slots) {
+        if (
+          !entry
+          || typeof entry !== "object"
+          || Array.isArray(entry)
+          || typeof (entry as { date?: unknown }).date !== "string"
+          || !isValidIsoDate((entry as { date: string }).date.trim())
+          || typeof (entry as { time?: unknown }).time !== "string"
+          || !parseTimePeriod((entry as { time: string }).time)
+        ) {
+          return res.status(400).json({ message: "leave_slots entries must contain valid date (YYYY-MM-DD) and time period" });
+        }
+      }
+      updatedLeaveSlots = updates.leave_slots;
     }
 
     if ("available_days" in updates) {
@@ -177,11 +194,20 @@ router.patch("/profile", authenticateToken, async (req: Request, res: Response) 
       addValue("available_days", [...new Set(availableDays)], true);
     }
 
-    const currentResult = await pool.query<{ email: string }>(
-      'SELECT "email" FROM "Doctor" WHERE "id" = $1',
+    const currentResult = await pool.query<{ email: string; leave_dates: unknown }>(
+      'SELECT "email", "leave_dates" FROM "Doctor" WHERE "id" = $1',
       [doctorId],
     );
     if (!currentResult.rows[0]) return res.status(404).json({ message: "Doctor not found" });
+
+    if (updatedFullLeaveDates !== undefined || updatedLeaveSlots !== undefined) {
+      const currentLeaves = parseDoctorLeaves(currentResult.rows[0].leave_dates);
+      const nextLeaves = parseDoctorLeaves([
+        ...(updatedFullLeaveDates ?? listDoctorLeaveDates(currentLeaves)),
+        ...(updatedLeaveSlots ?? listDoctorTimeLeaves(currentLeaves)),
+      ]);
+      addValue("leave_dates", serializeDoctorLeaves(nextLeaves), true);
+    }
 
     const emailChanged = "email" in updates && updates.email !== currentResult.rows[0].email;
     if (emailChanged) assignments.push('"verified" = false');

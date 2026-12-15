@@ -60,3 +60,12 @@ export function authenticateToken(req: Request, res: Response, next: NextFunctio
     res.status(401).json({ message: "Invalid or expired access token" });
   }
 }
+
+export function requireDoctorId(req: Request, res: Response): number | null {
+  const auth = (req as AuthenticatedRequest).auth;
+  if (!auth || auth.role !== "doctor") {
+    res.status(403).json({ message: "Doctor account required" });
+    return null;
+  }
+  return auth.id;
+}

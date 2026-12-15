@@ -210,6 +210,35 @@ export function parseLegacySingleTimeMinutes(value: string): number | null {
   return toMeridiemMinutes(hour, minute, match[3].toUpperCase() as "AM" | "PM");
 }
 
+export interface TimeRangeMinutes {
+  startMinutes: number;
+  endMinutes: number;
+}
+
+export function parseBookingTimeRange(
+  value: string,
+  legacyDurationMinutes = 30,
+): TimeRangeMinutes | null {
+  const period = parseTimePeriod(value);
+  if (period) {
+    return { startMinutes: period.startMinutes, endMinutes: period.endMinutes };
+  }
+
+  const legacyStart = parseLegacySingleTimeMinutes(value);
+  if (legacyStart !== null) {
+    return {
+      startMinutes: legacyStart,
+      endMinutes: legacyStart + legacyDurationMinutes,
+    };
+  }
+
+  return null;
+}
+
+export function doTimeRangesOverlap(left: TimeRangeMinutes, right: TimeRangeMinutes): boolean {
+  return left.startMinutes < right.endMinutes && right.startMinutes < left.endMinutes;
+}
+
 export function parseConsultationTimes(value: unknown, depth = 0): string[] {
   if (depth > 1) return [];
 

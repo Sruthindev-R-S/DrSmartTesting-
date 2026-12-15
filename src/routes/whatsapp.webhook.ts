@@ -2,8 +2,18 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { Request, Response, Router } from "express";
 import type { PoolClient } from "pg";
 import { pool } from "../config/prisma.js";
-import { isBookingSlotOver } from "../services/booking.cleanup.js";
-import { sendWhatsAppListMessage, sendWhatsAppMessage } from "../services/whatsapp.js";
+import {
+  DEFAULT_BOOKING_TIME_ZONE,
+  isBookingSlotOver,
+  localDateAndMinutes,
+} from "../services/booking.cleanup.js";
+import {
+  sendWhatsAppButtonsMessage,
+  sendWhatsAppListMessage,
+  sendWhatsAppMessage,
+  type WhatsAppReplyButton,
+} from "../services/whatsapp.js";
+import { isSlotOnLeave, parseDoctorLeaves } from "../utils/doctor.leave.js";
 import {
   BookingValidationError,
   formatWhatsAppPeriodTitle,
@@ -14,11 +24,14 @@ import {
 
 const router = Router();
 export const CONVERSATION_TTL_MINUTES = 10;
+export const NEXT_WEEK_LOOKAHEAD_DAYS = 7;
 const MAX_BOOKING_CAPACITY = 2_147_483_647;
 export const SESSION_TIMEOUT_MESSAGE =
   "Your booking session has timed out after 10 minutes of inactivity. Send 'Hi' to start a new booking or /cancel to cancel an existing booking.";
 
-type BookingStep = "doctor" | "date" | "time" | "patient_name" | "patient_age" | "cancel_select";
+const GREETING_COMMANDS = new Set(["hi", "hello", "hey", "start", "restart", "menu", "/start", "/menu"]);
+
+type BookingStep = "menu" | "doctor" | "date" | "time" | "patient_name" | "patient_age" | "cancel_select";
 
 interface BookingState {
   doctorId?: number;
@@ -32,6 +45,20 @@ interface BookingState {
   bookingDate?: string;
   bookingTime?: string;
   patientName?: string;
+}
+
+interface DoctorScheduleRow {
+  id: number;
+  name: string;
+  available_days: unknown;
+  consultation_time: unknown;
+  leave_dates: unknown;
+  count: number;
+}
+
+interface SlotRemaining {
+  period: string;
+  remaining: number;
 }
 
 type WhatsAppWebhookBody = {
@@ -59,6 +86,16 @@ type WhatsAppWebhookBody = {
   }>;
 };
 
+function clinicTimeZone(): string {
+  return process.env.BOOKING_TIME_ZONE || DEFAULT_BOOKING_TIME_ZONE;
+}
+
+function addDaysIso(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 function parseAvailableDays(value: unknown): string[] {
   if (Array.isArray(value)) return value.map(String);
   if (typeof value !== "string") return [];
@@ -73,33 +110,6 @@ function parseAvailableDays(value: unknown): string[] {
   return [];
 }
 
-function nextAvailableDates(days: string[], count = 5, leaveDates: string[] = []): string[] {
-  const dayNumbers = new Set(
-    days.map((day) => day.trim().slice(0, 3).toLowerCase()).map((day) =>
-      ({ sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 })[day]
-    ).filter((day): day is number => day !== undefined),
-  );
-  const dates: string[] = [];
-  const excludedDates = new Set(leaveDates);
-  const date = new Date();
-  date.setUTCHours(0, 0, 0, 0);
-  date.setUTCDate(date.getUTCDate() + 1);
-
-  for (let offset = 0; offset < 60 && dates.length < count; offset += 1) {
-    const isoDate = date.toISOString().slice(0, 10);
-    if (dayNumbers.has(date.getUTCDay()) && !excludedDates.has(isoDate)) dates.push(isoDate);
-    date.setUTCDate(date.getUTCDate() + 1);
-  }
-
-  return dates;
-}
-
-function displayDate(date: string): string {
-  const [year, month, day] = date.split("-");
-  if (!year || !month || !day) return date;
-  return `${day}/${month}/${year}`;
-}
-
 function createTimeSlots(consultationTimes: string[]): string[] {
   const slotsBySpan = new Map<string, { period: string; startMinutes: number; endMinutes: number }>();
   for (const consultationTime of consultationTimes) {
@@ -111,6 +121,115 @@ function createTimeSlots(consultationTimes: string[]): string[] {
   return [...slotsBySpan.values()]
     .sort((left, right) => left.startMinutes - right.startMinutes || left.endMinutes - right.endMinutes)
     .map((slot) => slot.period);
+}
+
+/**
+ * Returns candidate booking dates within the next 7 days only, excluding full-day leaves and ended slots.
+ */
+export function getNextWeekCandidateDates(
+  days: string[],
+  leaveData: unknown = [],
+  consultationTimes: string[] = [],
+  now = new Date(),
+  timeZone = clinicTimeZone(),
+): string[] {
+  const dayNumbers = new Set(
+    days
+      .map((day) => day.trim().slice(0, 3).toLowerCase())
+      .map((day) => ({ sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 })[day])
+      .filter((day): day is number => day !== undefined),
+  );
+  const leaves = parseDoctorLeaves(leaveData);
+  const slots = createTimeSlots(consultationTimes);
+  const { date: todayIso } = localDateAndMinutes(now, timeZone);
+  const dates: string[] = [];
+
+  for (let offset = 0; offset <= NEXT_WEEK_LOOKAHEAD_DAYS; offset += 1) {
+    const isoDate = addDaysIso(todayIso, offset);
+    const weekday = new Date(`${isoDate}T00:00:00.000Z`).getUTCDay();
+    if (!dayNumbers.has(weekday) || leaves.fullDates.has(isoDate)) continue;
+
+    if (slots.length) {
+      const hasOpenSlot = slots.some(
+        (slot) => !isSlotOnLeave(leaves, isoDate, slot) && !isBookingSlotOver(isoDate, slot, now, timeZone),
+      );
+      if (!hasOpenSlot) continue;
+    }
+
+    dates.push(isoDate);
+  }
+
+  return dates;
+}
+
+function displayDate(date: string): string {
+  const [year, month, day] = date.split("-");
+  if (!year || !month || !day) return date;
+  return `${day}/${month}/${year}`;
+}
+
+function formatWhatsAppDateTitle(date: string, todayIso: string, tomorrowIso: string): string {
+  const formatted = new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T00:00:00.000Z`));
+
+  if (date === todayIso) {
+    return `Today (${formatted.replace(/^[^,]+,\s*/, "")})`.slice(0, 24);
+  }
+  if (date === tomorrowIso) {
+    return `Tomorrow (${formatted.replace(/^[^,]+,\s*/, "")})`.slice(0, 24);
+  }
+  return formatted.slice(0, 24);
+}
+
+async function getOpenSlotsByDate(
+  doctor: DoctorScheduleRow,
+  dates: string[],
+  now = new Date(),
+  timeZone = clinicTimeZone(),
+): Promise<Map<string, SlotRemaining[]>> {
+  const openByDate = new Map<string, SlotRemaining[]>();
+  if (!dates.length) return openByDate;
+
+  const consultationSlots = createTimeSlots(parseConsultationTimes(doctor.consultation_time));
+  if (!consultationSlots.length) return openByDate;
+
+  const leaves = parseDoctorLeaves(doctor.leave_dates);
+  const capacity = Math.min(doctor.count, MAX_BOOKING_CAPACITY);
+  const usageResult = await pool.query<{ booking_date: string; booking_time: string; used: number }>(
+    `SELECT "booking_date", "booking_time", COUNT(*)::integer AS "used"
+     FROM "bookings"
+     WHERE "doctor_id" = $1 AND "booking_date" = ANY($2::text[])
+     GROUP BY "booking_date", "booking_time"`,
+    [String(doctor.id), dates],
+  );
+
+  const usedMap = new Map<string, number>();
+  for (const row of usageResult.rows) {
+    usedMap.set(`${row.booking_date}:${row.booking_time}`, row.used);
+  }
+
+  for (const date of dates) {
+    const openSlots: SlotRemaining[] = [];
+    for (const slot of consultationSlots) {
+      if (isSlotOnLeave(leaves, date, slot) || isBookingSlotOver(date, slot, now, timeZone)) {
+        continue;
+      }
+      const used = usedMap.get(`${date}:${slot}`) ?? 0;
+      const remaining = capacity - used;
+      if (remaining > 0) {
+        openSlots.push({ period: slot, remaining });
+      }
+    }
+    if (openSlots.length) {
+      openByDate.set(date, openSlots);
+    }
+  }
+
+  return openByDate;
 }
 
 async function saveConversation(
@@ -187,17 +306,66 @@ async function sendReply(to: string, message: string): Promise<void> {
   await sendWhatsAppMessage({ to, message });
 }
 
-async function sendDateOptions(to: string, doctorName: string, dates: string[]): Promise<void> {
+async function sendButtons(to: string, message: string, buttons: WhatsAppReplyButton[]): Promise<void> {
+  await sendWhatsAppButtonsMessage({ to, message, buttons });
+}
+
+async function sendMainMenu(to: string, notice?: string): Promise<void> {
+  const prefix = notice ? `${notice}\n\n` : "";
+  await sendButtons(
+    to,
+    `${prefix}Welcome to DrSmart!\nTap an option below, or reply directly with your doctor's phone number.`,
+    [
+      { id: "action:book", title: "Book Appointment" },
+      { id: "action:cancel", title: "Cancel Booking" },
+    ],
+  );
+}
+
+async function sendDoctorPrompt(to: string, notice?: string): Promise<void> {
+  const prefix = notice ? `${notice}\n\n` : "";
+  await sendButtons(
+    to,
+    `${prefix}Enter the doctor's phone number (for example, 9876543210).`,
+    [
+      { id: "action:menu", title: "Main Menu" },
+      { id: "action:cancel", title: "Cancel Booking" },
+    ],
+  );
+}
+
+async function sendDateOptions(
+  to: string,
+  doctorName: string,
+  dates: string[],
+  openSlotCounts?: Map<string, number>,
+  notice?: string,
+): Promise<void> {
+  const todayIso = localDateAndMinutes(new Date(), clinicTimeZone()).date;
+  const tomorrowIso = addDaysIso(todayIso, 1);
+
+  const rows = dates.slice(0, 9).map((date) => {
+    const count = openSlotCounts?.get(date);
+    const countLabel = count !== undefined ? ` • ${count} slot${count === 1 ? "" : "s"}` : "";
+    return {
+      id: `date:${date}`,
+      title: formatWhatsAppDateTitle(date, todayIso, tomorrowIso),
+      description: `${displayDate(date)}${countLabel}`.slice(0, 72),
+    };
+  });
+  rows.push({
+    id: "nav:back",
+    title: "Change Doctor",
+    description: "Search another doctor",
+  });
+
+  const prefix = notice ? `${notice}\n\n` : "";
   await sendWhatsAppListMessage({
     to,
-    message: `Dr. ${doctorName}: choose an available date.\n\nSend /back to change doctor or /cancel to cancel a booking.`,
-    buttonLabel: "Choose a date",
-    sectionTitle: "Available dates",
-    rows: dates.map((date) => ({
-      id: `date:${date}`,
-      title: displayDate(date),
-      description: displayDate(date),
-    })),
+    message: `${prefix}Dr. ${doctorName}\nChoose an available date in the next week:`,
+    buttonLabel: "Choose Date",
+    sectionTitle: "Next 7 Days",
+    rows,
   });
 }
 
@@ -205,13 +373,24 @@ async function sendTimeOptions(
   to: string,
   state: BookingState,
   pageOffset = 0,
+  slotDetails?: SlotRemaining[],
+  notice?: string,
 ): Promise<void> {
   const times = state.availableTimes ?? [];
-  const pageSize = 8;
-  const rows = times.slice(pageOffset, pageOffset + pageSize).map((time) => ({
-    id: `time:${time}`,
-    title: formatWhatsAppPeriodTitle(time),
-  }));
+  const pageSize = 7;
+  const remainingLookup = new Map(slotDetails?.map((slot) => [slot.period, slot.remaining]) ?? []);
+  const rows: Array<{ id: string; title: string; description?: string }> = times
+    .slice(pageOffset, pageOffset + pageSize)
+    .map((time) => {
+      const remaining = remainingLookup.get(time);
+      return {
+        id: `time:${time}`,
+        title: formatWhatsAppPeriodTitle(time),
+        description: remaining !== undefined
+          ? `${remaining} appointment slot${remaining === 1 ? "" : "s"} left`.slice(0, 72)
+          : undefined,
+      };
+    });
 
   if (pageOffset > 0) {
     rows.push({ id: `time-page:${Math.max(0, pageOffset - pageSize)}`, title: "Previous periods" });
@@ -219,14 +398,44 @@ async function sendTimeOptions(
   if (pageOffset + pageSize < times.length) {
     rows.push({ id: `time-page:${pageOffset + pageSize}`, title: "More periods" });
   }
+  rows.push({
+    id: "nav:back",
+    title: "Change Date",
+    description: "Choose another date",
+  });
 
+  const prefix = notice ? `${notice}\n\n` : "";
   await sendWhatsAppListMessage({
     to,
-    message: `Choose a consultation period for ${state.bookingDate ? displayDate(state.bookingDate) : "your selected date"}.\n\nSend /back to change date or /cancel to cancel a booking.`,
-    buttonLabel: "Choose a period",
-    sectionTitle: "Consultation periods",
+    message: `${prefix}Date: ${state.bookingDate ? displayDate(state.bookingDate) : "Selected date"}\nChoose a consultation period:`,
+    buttonLabel: "Choose Time",
+    sectionTitle: "Available Periods",
     rows,
   });
+}
+
+async function sendPatientNamePrompt(to: string, state: BookingState, notice?: string): Promise<void> {
+  const prefix = notice ? `${notice}\n\n` : "";
+  await sendButtons(
+    to,
+    `${prefix}Date: ${state.bookingDate ? displayDate(state.bookingDate) : ""}\nTime: ${state.bookingTime ?? ""}\n\nEnter the patient's full name:`,
+    [
+      { id: "nav:back", title: "Change Time" },
+      { id: "action:cancel", title: "Cancel Booking" },
+    ],
+  );
+}
+
+async function sendPatientAgePrompt(to: string, state: BookingState, notice?: string): Promise<void> {
+  const prefix = notice ? `${notice}\n\n` : "";
+  await sendButtons(
+    to,
+    `${prefix}Patient: ${state.patientName ?? ""}\n\nEnter the patient's age (1–120):`,
+    [
+      { id: "nav:back", title: "Edit Name" },
+      { id: "action:cancel", title: "Cancel Booking" },
+    ],
+  );
 }
 
 interface CancellationBooking {
@@ -240,7 +449,7 @@ interface CancellationBooking {
 async function sendCancellationOptions(
   phoneNumber: string,
   pageOffset = 0,
-  notice = "Select a booking to cancel, or choose Done.",
+  notice = "Select a booking to cancel, or tap Done.",
 ): Promise<void> {
   const result = await pool.query<CancellationBooking>(
     `SELECT "id", "booking_date", "booking_time", "doctor_name", "token_number"
@@ -252,7 +461,14 @@ async function sendCancellationOptions(
 
   if (!result.rows.length) {
     await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
-    await sendReply(phoneNumber, "You have no bookings to cancel. Send 'Hi' to start a new booking.");
+    await sendButtons(
+      phoneNumber,
+      "You have no active bookings to cancel.",
+      [
+        { id: "action:book", title: "Book Appointment" },
+        { id: "action:menu", title: "Main Menu" },
+      ],
+    );
     return;
   }
 
@@ -278,8 +494,8 @@ async function sendCancellationOptions(
   await sendWhatsAppListMessage({
     to: phoneNumber,
     message: `${notice} (${result.rows.length} total)`,
-    buttonLabel: "Manage bookings",
-    sectionTitle: "Your bookings",
+    buttonLabel: "Manage Bookings",
+    sectionTitle: "Your Bookings",
     rows,
   });
 }
@@ -290,14 +506,21 @@ async function handleCancellationSelection(
 ): Promise<void> {
   if (selection === "cancel-done") {
     await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
-    await sendReply(phoneNumber, "Done. Your remaining bookings were not changed.");
+    await sendButtons(
+      phoneNumber,
+      "Done. Your remaining bookings were not changed.",
+      [
+        { id: "action:book", title: "Book Appointment" },
+        { id: "action:menu", title: "Main Menu" },
+      ],
+    );
     return;
   }
 
   if (selection.startsWith("cancel-page:")) {
     const offset = Number(selection.slice("cancel-page:".length));
     if (!Number.isSafeInteger(offset) || offset < 0) {
-      await sendReply(phoneNumber, "That page selection is invalid. Send /cancel to try again.");
+      await sendCancellationOptions(phoneNumber, 0, "Invalid page selection. Select a booking below.");
       return;
     }
     await sendCancellationOptions(phoneNumber, offset);
@@ -306,7 +529,7 @@ async function handleCancellationSelection(
 
   const bookingId = Number(selection.slice("cancel-booking:".length));
   if (!selection.startsWith("cancel-booking:") || !Number.isSafeInteger(bookingId) || bookingId < 1) {
-    await sendReply(phoneNumber, "That booking selection is invalid. Send /cancel to try again.");
+    await sendCancellationOptions(phoneNumber, 0, "Please choose a booking from the list.");
     return;
   }
 
@@ -351,7 +574,7 @@ async function handleCancellationSelection(
   await sendCancellationOptions(
     phoneNumber,
     0,
-    `Cancelled booking #${booking.id} for ${booking.doctor_name} on ${displayDate(booking.booking_date)} (${booking.booking_time}). Select another booking or choose Done.`,
+    `Cancelled booking #${booking.id} for Dr. ${booking.doctor_name} on ${displayDate(booking.booking_date)} (${booking.booking_time}).`,
   );
 }
 
@@ -370,15 +593,20 @@ async function createBooking(
   const client: PoolClient = await pool.connect();
   try {
     await client.query("BEGIN");
-    const slotKey = `${state.doctorId}:${state.bookingDate}:${bookingTime}`;
-    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [slotKey]);
-
-    const doctorResult = await client.query<{ count: number; name: string }>(
-      'SELECT "count", "name" FROM "Doctor" WHERE "id" = $1',
+    const doctorResult = await client.query<{ count: number; name: string; leave_dates: unknown }>(
+      'SELECT "count", "name", "leave_dates" FROM "Doctor" WHERE "id" = $1 FOR SHARE',
       [state.doctorId],
     );
     const doctor = doctorResult.rows[0];
     if (!doctor) throw new Error("DOCTOR_NOT_FOUND");
+
+    const leaves = parseDoctorLeaves(doctor.leave_dates);
+    if (isSlotOnLeave(leaves, state.bookingDate, bookingTime)) {
+      throw new Error("SLOT_ON_LEAVE");
+    }
+
+    const slotKey = `${state.doctorId}:${state.bookingDate}:${bookingTime}`;
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [slotKey]);
 
     const usageResult = await client.query<{ used: number }>(
       `SELECT COUNT(*)::integer AS "used"
@@ -427,90 +655,191 @@ async function createBooking(
   }
 }
 
+async function loadDoctorById(doctorId: number): Promise<DoctorScheduleRow | null> {
+  const result = await pool.query<DoctorScheduleRow>(
+    `SELECT "id", "name", "available_days", "consultation_time", "leave_dates", "count"
+     FROM "Doctor" WHERE "id" = $1 LIMIT 1`,
+    [doctorId],
+  );
+  return result.rows[0] ?? null;
+}
+
+async function showDoctorDates(
+  phoneNumber: string,
+  doctor: DoctorScheduleRow,
+  notice?: string,
+): Promise<boolean> {
+  const consultationTimes = parseConsultationTimes(doctor.consultation_time);
+  const candidateDates = getNextWeekCandidateDates(
+    parseAvailableDays(doctor.available_days),
+    doctor.leave_dates,
+    consultationTimes,
+  );
+  const openByDate = await getOpenSlotsByDate(doctor, candidateDates);
+  const availableDates = candidateDates.filter((date) => (openByDate.get(date)?.length ?? 0) > 0);
+
+  if (!availableDates.length) {
+    await saveConversation(phoneNumber, "doctor", {});
+    const message = notice
+      ? `${notice}\n\nDr. ${doctor.name} has no available slots in the next week. Enter another doctor's phone number.`
+      : `Dr. ${doctor.name} has no available slots in the next week. Enter another doctor's phone number.`;
+    await sendButtons(phoneNumber, message, [
+      { id: "action:menu", title: "Main Menu" },
+      { id: "action:cancel", title: "Cancel Booking" },
+    ]);
+    return false;
+  }
+
+  const slotCounts = new Map(
+    availableDates.map((date) => [date, openByDate.get(date)?.length ?? 0]),
+  );
+  const nextState: BookingState = {
+    doctorId: doctor.id,
+    doctorName: doctor.name,
+    availableDates,
+    consultationTime: consultationTimes.join(", "),
+    consultationTimes,
+  };
+  await saveConversation(phoneNumber, "date", nextState);
+  await sendDateOptions(phoneNumber, doctor.name, availableDates, slotCounts, notice);
+  return true;
+}
+
+async function handleDoctorLookup(phoneNumber: string, normalizedText: string): Promise<void> {
+  const doctorPhone = normalizedText.replace(/\D/g, "");
+  if (!/^[+\d\s()-]+$/.test(normalizedText) || doctorPhone.length < 7 || doctorPhone.length > 15) {
+    await sendDoctorPrompt(phoneNumber, "That phone number looks invalid.");
+    return;
+  }
+
+  const phoneCandidates = [doctorPhone];
+  if (doctorPhone.startsWith("91") && doctorPhone.length === 12) {
+    phoneCandidates.push(doctorPhone.slice(2));
+  } else if (doctorPhone.length === 10) {
+    phoneCandidates.push(`91${doctorPhone}`);
+  }
+
+  const result = await pool.query<DoctorScheduleRow>(
+    `SELECT "id", "name", "available_days", "consultation_time", "leave_dates", "count"
+     FROM "Doctor"
+     WHERE regexp_replace("phone_number", '[^0-9]', '', 'g') = ANY($1::text[])
+     LIMIT 1`,
+    [phoneCandidates],
+  );
+  const doctor = result.rows[0];
+  if (!doctor) {
+    await sendDoctorPrompt(phoneNumber, "No doctor was found with that phone number.");
+    return;
+  }
+
+  await showDoctorDates(phoneNumber, doctor);
+}
+
+async function showTimesForSelectedDate(
+  phoneNumber: string,
+  state: BookingState,
+  selectedDate: string,
+  notice?: string,
+): Promise<boolean> {
+  if (!state.doctorId) {
+    await saveConversation(phoneNumber, "doctor", {});
+    await sendDoctorPrompt(phoneNumber);
+    return false;
+  }
+
+  const doctor = await loadDoctorById(state.doctorId);
+  if (!doctor) {
+    await saveConversation(phoneNumber, "doctor", {});
+    await sendDoctorPrompt(phoneNumber, "That doctor is no longer available.");
+    return false;
+  }
+
+  const openByDate = await getOpenSlotsByDate(doctor, [selectedDate]);
+  const openSlots = openByDate.get(selectedDate) ?? [];
+
+  if (!openSlots.length) {
+    await showDoctorDates(
+      phoneNumber,
+      doctor,
+      notice ?? `No slots are left on ${displayDate(selectedDate)}. Please pick another date.`,
+    );
+    return false;
+  }
+
+  const nextState: BookingState = {
+    ...state,
+    doctorName: doctor.name,
+    consultationTimes: parseConsultationTimes(doctor.consultation_time),
+    bookingDate: selectedDate,
+    availableTimes: openSlots.map((slot) => slot.period),
+    timePageOffset: 0,
+    bookingTime: undefined,
+    patientName: undefined,
+  };
+  await saveConversation(phoneNumber, "time", nextState);
+  await sendTimeOptions(phoneNumber, nextState, 0, openSlots, notice);
+  return true;
+}
+
 async function handleBackCommand(
   phoneNumber: string,
   step: BookingStep,
   state: BookingState,
 ): Promise<void> {
   if (step === "cancel_select") {
-    await sendReply(phoneNumber, "Select a booking to cancel, choose Done, or send 'Hi' to start a new booking.");
+    await sendCancellationOptions(phoneNumber, state.cancelPageOffset ?? 0);
+    return;
+  }
+
+  if (step === "menu") {
+    await sendMainMenu(phoneNumber);
     return;
   }
 
   if (step === "doctor") {
-    await sendReply(
-      phoneNumber,
-      "You are already at the first step. Enter the doctor's registered phone number, or send /cancel to cancel a booking.",
-    );
+    await saveConversation(phoneNumber, "menu", {});
+    await sendMainMenu(phoneNumber);
     return;
   }
 
   if (step === "date") {
     await saveConversation(phoneNumber, "doctor", {});
-    await sendReply(
-      phoneNumber,
-      "Enter the doctor's registered phone number to see available dates.\nSend /cancel to cancel an existing booking.",
-    );
+    await sendDoctorPrompt(phoneNumber);
     return;
   }
 
   if (step === "time") {
-    const dateState: BookingState = {
-      doctorId: state.doctorId,
-      doctorName: state.doctorName,
-      availableDates: state.availableDates,
-      consultationTime: state.consultationTime,
-      consultationTimes: state.consultationTimes,
-    };
-    if (dateState.doctorName && dateState.availableDates?.length) {
-      await saveConversation(phoneNumber, "date", dateState);
-      await sendDateOptions(phoneNumber, dateState.doctorName, dateState.availableDates);
-    } else {
-      await saveConversation(phoneNumber, "doctor", {});
-      await sendReply(
-        phoneNumber,
-        "Enter the doctor's registered phone number to see available dates.\nSend /cancel to cancel an existing booking.",
-      );
+    if (state.doctorId) {
+      const doctor = await loadDoctorById(state.doctorId);
+      if (doctor) {
+        await showDoctorDates(phoneNumber, doctor);
+        return;
+      }
     }
-    return;
-  }
-
-  if (step === "patient_name") {
-    const consultationTimes = state.consultationTimes ?? (state.consultationTime ? parseConsultationTimes(state.consultationTime) : []);
-    const availableTimes = state.availableTimes?.length ? state.availableTimes : createTimeSlots(consultationTimes);
-    if (availableTimes.length) {
-      const safeOffset = Math.min(Math.max(0, state.timePageOffset ?? 0), availableTimes.length - 1);
-      const timeState: BookingState = {
-        ...state,
-        consultationTimes,
-        availableTimes,
-        timePageOffset: safeOffset,
-        bookingTime: undefined,
-        patientName: undefined,
-      };
-      await saveConversation(phoneNumber, "time", timeState);
-      await sendTimeOptions(phoneNumber, timeState, safeOffset);
-      return;
-    }
-
     if (state.doctorName && state.availableDates?.length) {
       const dateState: BookingState = {
         doctorId: state.doctorId,
         doctorName: state.doctorName,
         availableDates: state.availableDates,
         consultationTime: state.consultationTime,
-        consultationTimes,
+        consultationTimes: state.consultationTimes,
       };
       await saveConversation(phoneNumber, "date", dateState);
       await sendDateOptions(phoneNumber, state.doctorName, state.availableDates);
       return;
     }
-
     await saveConversation(phoneNumber, "doctor", {});
-    await sendReply(
-      phoneNumber,
-      "Enter the doctor's registered phone number to see available dates.\nSend /cancel to cancel an existing booking.",
-    );
+    await sendDoctorPrompt(phoneNumber);
+    return;
+  }
+
+  if (step === "patient_name") {
+    if (state.bookingDate && state.doctorId) {
+      await showTimesForSelectedDate(phoneNumber, state, state.bookingDate);
+      return;
+    }
+    await saveConversation(phoneNumber, "doctor", {});
+    await sendDoctorPrompt(phoneNumber);
     return;
   }
 
@@ -519,10 +848,7 @@ async function handleBackCommand(
     patientName: undefined,
   };
   await saveConversation(phoneNumber, "patient_name", nameState);
-  await sendReply(
-    phoneNumber,
-    "Please enter the patient's full name.\n\nSend /back to change the time period or /cancel to cancel a booking.",
-  );
+  await sendPatientNamePrompt(phoneNumber, nameState);
 }
 
 export async function processTextMessage(
@@ -531,38 +857,48 @@ export async function processTextMessage(
   text: string,
 ): Promise<void> {
   const normalizedText = text.trim();
-  if (normalizedText.toLowerCase() === "/cancel") {
+  const lower = normalizedText.toLowerCase();
+
+  if (lower === "/cancel" || normalizedText === "action:cancel") {
     await sendCancellationOptions(phoneNumber);
     return;
   }
 
-  if (normalizedText.toLowerCase() === "hi" || normalizedText.toLowerCase() === "restart") {
+  if (GREETING_COMMANDS.has(lower) || normalizedText === "action:menu") {
+    await saveConversation(phoneNumber, "menu", {});
+    await sendMainMenu(phoneNumber);
+    return;
+  }
+
+  if (normalizedText === "action:book") {
     await saveConversation(phoneNumber, "doctor", {});
-    await sendReply(
-      phoneNumber,
-      "Welcome! Enter the doctor's registered phone number to see available dates.\nSend /cancel anytime to cancel an existing booking.",
-    );
+    await sendDoctorPrompt(phoneNumber);
     return;
   }
 
   if (await expireConversationForPhone(phoneNumber)) {
-    await sendReply(phoneNumber, SESSION_TIMEOUT_MESSAGE);
+    await sendButtons(phoneNumber, SESSION_TIMEOUT_MESSAGE, [
+      { id: "action:book", title: "Book Appointment" },
+      { id: "action:cancel", title: "Cancel Booking" },
+    ]);
     return;
   }
 
   const conversation = await loadConversation(phoneNumber);
   if (!conversation) {
-    await saveConversation(phoneNumber, "doctor", {});
-    await sendReply(
-      phoneNumber,
-      "Send 'Hi' to start booking. Then enter the doctor's registered phone number, or send /cancel to cancel an existing booking.",
-    );
+    if (/^[+\d\s()-]{7,20}$/.test(normalizedText) && normalizedText.replace(/\D/g, "").length >= 7) {
+      await saveConversation(phoneNumber, "doctor", {});
+      await handleDoctorLookup(phoneNumber, normalizedText);
+      return;
+    }
+    await saveConversation(phoneNumber, "menu", {});
+    await sendMainMenu(phoneNumber);
     return;
   }
 
   const { step, state } = conversation;
 
-  if (normalizedText.toLowerCase() === "/back") {
+  if (lower === "/back" || normalizedText === "nav:back") {
     await handleBackCommand(phoneNumber, step, state);
     return;
   }
@@ -572,59 +908,17 @@ export async function processTextMessage(
     return;
   }
 
+  if (step === "menu") {
+    if (/^[+\d\s()-]{7,20}$/.test(normalizedText) && normalizedText.replace(/\D/g, "").length >= 7) {
+      await handleDoctorLookup(phoneNumber, normalizedText);
+      return;
+    }
+    await sendMainMenu(phoneNumber);
+    return;
+  }
+
   if (step === "doctor") {
-    const doctorPhone = normalizedText.replace(/\D/g, "");
-    if (!/^[+\d\s()-]+$/.test(normalizedText) || doctorPhone.length < 7 || doctorPhone.length > 15) {
-      await sendReply(
-        phoneNumber,
-        "Please enter a valid doctor's phone number, including the country code if possible.\nSend /cancel to cancel an existing booking.",
-      );
-      return;
-    }
-
-    const phoneCandidates = [doctorPhone];
-    if (doctorPhone.startsWith("91") && doctorPhone.length === 12) {
-      phoneCandidates.push(doctorPhone.slice(2));
-    } else if (doctorPhone.length === 10) {
-      phoneCandidates.push(`91${doctorPhone}`);
-    }
-
-    const result = await pool.query<{ id: number; name: string; available_days: unknown; consultation_time: unknown; leave_dates: unknown }>(
-      `SELECT "id", "name", "available_days", "consultation_time", "leave_dates" FROM "Doctor"
-       WHERE regexp_replace("phone_number", '[^0-9]', '', 'g') = ANY($1::text[])
-       LIMIT 1`,
-      [phoneCandidates],
-    );
-    const doctor = result.rows[0];
-    if (!doctor) {
-      await sendReply(
-        phoneNumber,
-        "I couldn't find a doctor with that phone number. Check it and send it again, or send /cancel to cancel an existing booking.",
-      );
-      return;
-    }
-
-    const dates = nextAvailableDates(
-      parseAvailableDays(doctor.available_days),
-      5,
-      Array.isArray(doctor.leave_dates) ? doctor.leave_dates.map(String) : [],
-    );
-    const consultationTimes = parseConsultationTimes(doctor.consultation_time);
-    const consultationTime = consultationTimes.join(", ");
-    if (!dates.length) {
-      await sendReply(phoneNumber, "That doctor has no available days configured. Please contact the clinic.");
-      return;
-    }
-
-    const nextState: BookingState = {
-      doctorId: doctor.id,
-      doctorName: doctor.name,
-      availableDates: dates,
-      consultationTime,
-      consultationTimes,
-    };
-    await saveConversation(phoneNumber, "date", nextState);
-    await sendDateOptions(phoneNumber, doctor.name, dates);
+    await handleDoctorLookup(phoneNumber, normalizedText);
     return;
   }
 
@@ -636,24 +930,16 @@ export async function processTextMessage(
         ? dates[Number(normalizedText) - 1]
         : undefined;
     if (!selectedDate || !dates.includes(selectedDate)) {
-      if (state.doctorName) await sendDateOptions(phoneNumber, state.doctorName, dates);
-      else await sendReply(phoneNumber, "That date selection is invalid. Send 'Hi' to start again or /cancel to cancel a booking.");
+      if (state.doctorName && dates.length) {
+        await sendDateOptions(phoneNumber, state.doctorName, dates);
+      } else {
+        await saveConversation(phoneNumber, "doctor", {});
+        await sendDoctorPrompt(phoneNumber, "That date selection is invalid.");
+      }
       return;
     }
 
-    state.bookingDate = selectedDate;
-    state.consultationTimes ??= state.consultationTime ? parseConsultationTimes(state.consultationTime) : [];
-    state.availableTimes = createTimeSlots(state.consultationTimes);
-    state.timePageOffset = 0;
-    if (!state.availableTimes.length) {
-      await sendReply(
-        phoneNumber,
-        `No selectable time periods are configured for ${state.consultationTime ?? "this doctor"}. Please contact the clinic.\nSend /back to choose another date or /cancel to cancel a booking.`,
-      );
-      return;
-    }
-    await saveConversation(phoneNumber, "time", state);
-    await sendTimeOptions(phoneNumber, state);
+    await showTimesForSelectedDate(phoneNumber, state, selectedDate);
     return;
   }
 
@@ -665,7 +951,7 @@ export async function processTextMessage(
         await saveConversation(phoneNumber, "time", state);
         await sendTimeOptions(phoneNumber, state, pageOffset);
       } else {
-        await sendReply(phoneNumber, "That time period selection is invalid. Send /back to change date or 'Hi' to start again.");
+        await sendTimeOptions(phoneNumber, state, state.timePageOffset ?? 0);
       }
       return;
     }
@@ -674,7 +960,6 @@ export async function processTextMessage(
       ? normalizedText.slice("time:".length).trim()
       : normalizedText;
     const availableTimes = state.availableTimes ?? [];
-    const consultationTimes = state.consultationTimes ?? (state.consultationTime ? parseConsultationTimes(state.consultationTime) : []);
     const parsedSelected = parseTimePeriod(selectedTime);
     const matchedSlot = availableTimes.find((slot) => slot === selectedTime)
       ?? (parsedSelected
@@ -687,73 +972,113 @@ export async function processTextMessage(
             return matches.length === 1 ? matches[0] : undefined;
           })()
         : undefined);
-    if (!consultationTimes.length || !matchedSlot) {
-      if (availableTimes.length) await sendTimeOptions(phoneNumber, state, state.timePageOffset ?? 0);
-      else await sendReply(phoneNumber, `That time period is outside consultation hours (${state.consultationTime ?? "not available"}). Send /back to change date, 'Hi' to start again, or /cancel to cancel a booking.`);
+
+    if (!matchedSlot) {
+      if (availableTimes.length) {
+        await sendTimeOptions(phoneNumber, state, state.timePageOffset ?? 0);
+      } else if (state.bookingDate) {
+        await showTimesForSelectedDate(phoneNumber, state, state.bookingDate);
+      } else {
+        await saveConversation(phoneNumber, "doctor", {});
+        await sendDoctorPrompt(phoneNumber);
+      }
       return;
     }
 
     state.bookingTime = matchedSlot;
     await saveConversation(phoneNumber, "patient_name", state);
-    await sendReply(
-      phoneNumber,
-      "Please enter the patient's full name.\n\nSend /back to change the time period or /cancel to cancel a booking.",
-    );
+    await sendPatientNamePrompt(phoneNumber, state);
     return;
   }
 
   if (step === "patient_name") {
     if (
-      /^(date:|time:|time-page:|cancel-)/i.test(normalizedText)
+      /^(date:|time:|time-page:|cancel-|action:|nav:)/i.test(normalizedText)
       || normalizedText.length < 2
       || normalizedText.length > 100
     ) {
-      await sendReply(
-        phoneNumber,
-        "Please enter a valid patient name between 2 and 100 characters.\nSend /back to change the time period or /cancel to cancel a booking.",
-      );
+      await sendPatientNamePrompt(phoneNumber, state, "Please enter a valid name (2 to 100 characters).");
       return;
     }
 
     state.patientName = normalizedText;
     await saveConversation(phoneNumber, "patient_age", state);
-    await sendReply(
-      phoneNumber,
-      "Please enter the patient's age as a number.\n\nSend /back to edit the patient's name or /cancel to cancel a booking.",
-    );
+    await sendPatientAgePrompt(phoneNumber, state);
     return;
   }
 
   const patientAge = Number(normalizedText);
   if (!/^\d+$/.test(normalizedText) || !Number.isInteger(patientAge) || patientAge < 1 || patientAge > 120) {
-    await sendReply(
-      phoneNumber,
-      "Please enter a valid age from 1 to 120.\nSend /back to edit the patient's name or /cancel to cancel a booking.",
-    );
+    await sendPatientAgePrompt(phoneNumber, state, "Please enter a valid age between 1 and 120.");
     return;
   }
 
   try {
     const booking = await createBooking(state, phoneNumber, patientAge, messageId);
     await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
-    await sendReply(phoneNumber,
-      `Booking confirmed!\nDoctor: ${state.doctorName}\nDate: ${displayDate(state.bookingDate ?? "")}\nTime period: ${state.bookingTime}\nPatient: ${state.patientName}\nToken number: ${booking.tokenNumber}\n${booking.remaining} slot(s) remain for this time period.\n\nSend 'Hi' to book another appointment or /cancel to cancel a booking.`);
+    await sendButtons(
+      phoneNumber,
+      [
+        `Booking Confirmed!`,
+        ``,
+        `Doctor: Dr. ${state.doctorName}`,
+        `Date: ${displayDate(state.bookingDate ?? "")}`,
+        `Time: ${state.bookingTime}`,
+        `Patient: ${state.patientName} (Age ${patientAge})`,
+        `Token: #${booking.tokenNumber}`,
+        `Remaining slots: ${booking.remaining}`,
+      ].join("\n"),
+      [
+        { id: "action:book", title: "Book Another" },
+        { id: "action:cancel", title: "Cancel Booking" },
+      ],
+    );
   } catch (error) {
     if (error instanceof BookingValidationError) {
       await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
-      await sendReply(phoneNumber, "Your selected time is no longer valid as a consultation period. Send 'Hi' to choose a new date and time period or /cancel to cancel a booking.");
+      await sendMainMenu(phoneNumber, "That selected time is no longer valid.");
+      return;
+    }
+    if (error instanceof Error && error.message === "SLOT_ON_LEAVE") {
+      if (state.bookingDate) {
+        await showTimesForSelectedDate(
+          phoneNumber,
+          state,
+          state.bookingDate,
+          "Sorry, the doctor just set leave for that time slot.",
+        );
+      } else {
+        await saveConversation(phoneNumber, "menu", {});
+        await sendMainMenu(phoneNumber, "That slot is unavailable due to doctor leave.");
+      }
       return;
     }
     if (error instanceof Error && error.message === "SLOT_PASSED") {
-      await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
-      await sendReply(phoneNumber, "That appointment time period has already passed. Send 'Hi' to choose a new date and time period or /cancel to cancel a booking.");
+      if (state.bookingDate) {
+        await showTimesForSelectedDate(
+          phoneNumber,
+          state,
+          state.bookingDate,
+          "That appointment time period has already passed.",
+        );
+      } else {
+        await saveConversation(phoneNumber, "menu", {});
+        await sendMainMenu(phoneNumber, "That appointment time period has already passed.");
+      }
       return;
     }
     if (error instanceof Error && error.message === "SLOT_FULL") {
-      await saveConversation(phoneNumber, "time", state);
-      await sendReply(phoneNumber,
-        `That time period is full for ${state.bookingDate ? displayDate(state.bookingDate) : "your selected date"}. Please choose another available time period (or send /back to change date, /cancel to cancel a booking).`);
-      await sendTimeOptions(phoneNumber, state, state.timePageOffset ?? 0);
+      if (state.bookingDate) {
+        await showTimesForSelectedDate(
+          phoneNumber,
+          state,
+          state.bookingDate,
+          `That time period is full for ${displayDate(state.bookingDate)}. Please choose another period.`,
+        );
+      } else {
+        await saveConversation(phoneNumber, "menu", {});
+        await sendMainMenu(phoneNumber, "That time period is full.");
+      }
       return;
     }
     throw error;
@@ -779,7 +1104,10 @@ async function processWebhookEvent(body: WhatsAppWebhookBody): Promise<void> {
   }
 
   if (message.type !== "text" || typeof message.text?.body !== "string") {
-    await sendReply(message.from, "Please send a text message to book an appointment.");
+    await sendButtons(message.from, "Please tap an option or send a text message to continue.", [
+      { id: "action:book", title: "Book Appointment" },
+      { id: "action:cancel", title: "Cancel Booking" },
+    ]);
     return;
   }
 

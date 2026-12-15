@@ -1,6 +1,5 @@
 import { Router, Request, Response } from "express";
-import { Book } from "../controllers/Booking.js";
-import { BookingValidationError } from "../utils/time.period.js";
+import { Book, handleBookingRouteError } from "../controllers/Booking.js";
 
 const router = Router();
 
@@ -53,20 +52,7 @@ router.post("/guest-booking", async (req: Request, res: Response) => {
 
         return res.status(201).json({ message: "Booking created successfully", booking: newBooking });
     } catch (error) {
-        if (error instanceof BookingValidationError) {
-            return res.status(400).json({ message: error.message });
-        }
-        if (error instanceof Error && error.message === "Doctor not found") {
-            return res.status(404).json({ message: error.message });
-        }
-        if (error instanceof Error && error.message === "No booking slots available") {
-            return res.status(409).json({ message: error.message });
-        }
-        if (error instanceof Error && error.message === "Booking slot has already ended") {
-            return res.status(409).json({ message: error.message });
-        }
-        console.error(error);
-        return res.status(500).json({ message: "Internal server error" });
+        return handleBookingRouteError(res, error);
     }
 });
 
