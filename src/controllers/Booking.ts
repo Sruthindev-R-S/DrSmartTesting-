@@ -1,5 +1,6 @@
 import { pool } from "../config/prisma.js";
 import { isBookingSlotOver } from "../services/booking.cleanup.js";
+import { BookingValidationError, requireTimePeriod } from "../utils/time.period.js";
 
 export async function Book(
   doctorPhone: string,
@@ -10,7 +11,11 @@ export async function Book(
   patientAge = 0,
   bookingType = "user",
 ) {
-  if (isBookingSlotOver(bookingDate, bookingTime)) {
+  if (!Number.isInteger(patientAge) || patientAge < 0 || patientAge > 120) {
+    throw new BookingValidationError("patient_age must be an integer between 0 and 120");
+  }
+  const { period: normalizedBookingTime } = requireTimePeriod(bookingTime);
+  if (isBookingSlotOver(bookingDate, normalizedBookingTime)) {
     throw new Error("Booking slot has already ended");
   }
 
@@ -24,14 +29,14 @@ export async function Book(
     const doctor = doctorResult.rows[0];
     if (!doctor) throw new Error("Doctor not found");
 
-    const slotKey = `${doctor.id}:${bookingDate}:${bookingTime}`;
+    const slotKey = `${doctor.id}:${bookingDate}:${normalizedBookingTime}`;
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [slotKey]);
 
     const usageResult = await client.query<{ used: number }>(
       `SELECT COUNT(*)::integer AS "used"
        FROM "bookings"
        WHERE "doctor_id" = $1 AND "booking_date" = $2 AND "booking_time" = $3`,
-      [String(doctor.id), bookingDate, bookingTime],
+      [String(doctor.id), bookingDate, normalizedBookingTime],
     );
     const used = usageResult.rows[0]?.used ?? 0;
     if (used >= doctor.count) throw new Error("No booking slots available");
@@ -48,7 +53,7 @@ export async function Book(
        )
        ORDER BY slot.token_number
        LIMIT 1`,
-      [String(doctor.id), bookingDate, bookingTime, used + 1],
+      [String(doctor.id), bookingDate, normalizedBookingTime, used + 1],
     );
     const tokenNumber = tokenResult.rows[0]?.token_number;
     if (!tokenNumber) throw new Error("No booking slots available");
@@ -59,7 +64,7 @@ export async function Book(
         "booking_time", "patient_phone", "doctor_id", "token_number", "status"
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, false)
       RETURNING *`,
-      [patientName, bookingType, doctor.name, bookingDate, patientAge, bookingTime,
+      [patientName, bookingType, doctor.name, bookingDate, patientAge, normalizedBookingTime,
         patientPhone, String(doctor.id), tokenNumber],
     );
 

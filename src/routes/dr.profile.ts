@@ -3,6 +3,7 @@ import { pool } from "../config/prisma.js";
 import { authenticateToken, type AuthenticatedRequest } from "../middleware/auth.js";
 import { sendEmail } from "../services/email.send.js";
 import { generateOTP, hashOTP } from "../utils/email.otp.js";
+import { BookingValidationError, parseTimePeriod } from "../utils/time.period.js";
 
 const router = Router();
 const WEEKDAYS = new Set(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
@@ -62,7 +63,7 @@ function serializeProfile(doctor: DoctorProfileRow) {
 function normalizeStringList(value: unknown, field: string): string[] {
   const values = typeof value === "string" ? value.split(",") : value;
   if (!Array.isArray(values) || !values.every((item) => typeof item === "string")) {
-    throw new Error(`${field} must be a string or an array of strings`);
+    throw new BookingValidationError(`${field} must be a string or an array of strings`);
   }
   return values.map((item) => item.trim()).filter(Boolean);
 }
@@ -71,23 +72,6 @@ function isIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-function parseSessionTime(value: string): number | null {
-  const match = value.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
-  if (!match) return null;
-  const hour = Number(match[1]);
-  const minute = Number(match[2] ?? "0");
-  if (hour < 1 || hour > 12 || minute > 59) return null;
-  return ((hour % 12) + (match[3].toUpperCase() === "PM" ? 12 : 0)) * 60 + minute;
-}
-
-function isValidSessionRange(value: string): boolean {
-  const match = value.match(/^(.+?)\s*(?:-|–|to)\s*(.+)$/i);
-  if (!match) return false;
-  const start = parseSessionTime(match[1]);
-  const end = parseSessionTime(match[2]);
-  return start !== null && end !== null && end > start;
 }
 
 router.get("/profile", authenticateToken, async (req: Request, res: Response) => {
@@ -171,8 +155,8 @@ router.patch("/profile", authenticateToken, async (req: Request, res: Response) 
 
     if ("consultation_time" in updates) {
       const sessions = normalizeStringList(updates.consultation_time, "consultation_time");
-      if (!sessions.length || sessions.some((session) => !isValidSessionRange(session))) {
-        return res.status(400).json({ message: "consultation_time must contain valid ranges such as 10:00 AM - 02:00 PM" });
+      if (!sessions.length || sessions.length > 24 || sessions.some((session) => !parseTimePeriod(session))) {
+        return res.status(400).json({ message: "consultation_time must contain valid time periods such as 12 - 2 or 10:00 AM - 02:00 PM" });
       }
       addValue("consultation_time", sessions, true);
     }
@@ -236,6 +220,9 @@ router.patch("/profile", authenticateToken, async (req: Request, res: Response) 
       doctor: serializeProfile(doctor),
     });
   } catch (error) {
+    if (error instanceof BookingValidationError) {
+      return res.status(400).json({ message: error.message });
+    }
     if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
       return res.status(409).json({ message: "Email or phone number is already in use" });
     }

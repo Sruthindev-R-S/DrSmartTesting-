@@ -3,6 +3,7 @@ import prisma from '../config/prisma.js';
 import { hashPassword } from '../utils/argon2.js';
 import { generateOTP, hashOTP } from '../utils/email.otp.js';
 import { sendEmail } from '../services/email.send.js';
+import { parseConsultationTimes, parseTimePeriod } from '../utils/time.period.js';
 
 const router = Router();
 
@@ -25,6 +26,9 @@ router.post("/register", async (req: Request, res: Response) => {
   };
 
   try {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ message: "Request body must be a JSON object" });
+    }
     const { name, email, password, phone_number } = req.body;
     const {
       medical_qualifications = req.body.medical_qualification,
@@ -35,13 +39,34 @@ router.post("/register", async (req: Request, res: Response) => {
       medical_qualifications?: string[];
       medical_qualification?: string[];
       available_days: string[];
-      consultation_time?: string;
-      conslutation_time?: string;
+      consultation_time?: string | string[];
+      conslutation_time?: string | string[];
       count: number;
     } = req.body;
 
     if (!name || !email || !password || !phone_number || !available_days || !Number.isInteger(count) || count <= 0) {
       return res.status(400).json({ message: "Missing required fields" });
+    }
+
+    let normalizedConsultationTime: string | string[] = "";
+    if (consultation_time !== undefined && consultation_time !== null) {
+      const isString = typeof consultation_time === "string";
+      const isStringArray = Array.isArray(consultation_time) && consultation_time.every((item) => typeof item === "string");
+      if (!isString && !isStringArray) {
+        return res.status(400).json({ message: "consultation_time must be a string or an array of time periods" });
+      }
+
+      if (isString && !consultation_time.trim()) {
+        normalizedConsultationTime = "";
+      } else if (isStringArray && consultation_time.length === 0) {
+        normalizedConsultationTime = [];
+      } else {
+        const sessions = parseConsultationTimes(consultation_time);
+        if (!sessions.length || sessions.length > 24 || sessions.some((session) => !parseTimePeriod(session))) {
+          return res.status(400).json({ message: "consultation_time must contain valid time periods such as 12 - 2 or 10:00 AM - 02:00 PM" });
+        }
+        normalizedConsultationTime = isString && sessions.length === 1 ? sessions[0] : sessions;
+      }
     }
 
     currentStep = "duplicate doctor lookup";
@@ -75,7 +100,7 @@ router.post("/register", async (req: Request, res: Response) => {
         phone_number,
         medical_qualifications: medical_qualifications ?? [],
         available_days,
-        consultation_time: consultation_time ?? "",
+        consultation_time: normalizedConsultationTime,
         count,
       },
     });

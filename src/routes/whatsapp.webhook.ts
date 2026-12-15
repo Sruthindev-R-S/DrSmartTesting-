@@ -4,6 +4,13 @@ import type { PoolClient } from "pg";
 import { pool } from "../config/prisma.js";
 import { isBookingSlotOver } from "../services/booking.cleanup.js";
 import { sendWhatsAppListMessage, sendWhatsAppMessage } from "../services/whatsapp.js";
+import {
+  BookingValidationError,
+  formatWhatsAppPeriodTitle,
+  parseConsultationTimes,
+  parseTimePeriod,
+  requireTimePeriod,
+} from "../utils/time.period.js";
 
 const router = Router();
 const CONVERSATION_TTL_MINUTES = 23 * 60;
@@ -91,67 +98,17 @@ function displayDate(date: string): string {
   return `${day}/${month}/${year}`;
 }
 
-function parseClockMinutes(value: string): number | null {
-  const match = value.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
-  if (!match) return null;
-
-  let hours = Number(match[1]);
-  const minutes = Number(match[2] ?? "0");
-  const meridiem = match[3]?.toUpperCase();
-  if (minutes > 59 || hours > 24 || (meridiem && (hours < 1 || hours > 12))) return null;
-
-  if (meridiem) {
-    hours %= 12;
-    if (meridiem === "PM") hours += 12;
-  }
-
-  if (hours > 23) return null;
-  return hours * 60 + minutes;
-}
-
-function isWithinConsultationTime(time: string, consultationTime: string): boolean {
-  const inputMinutes = parseClockMinutes(time);
-  const range = consultationTime.match(/(.+?)\s*(?:-|–|to)\s*(.+)/i);
-  if (inputMinutes === null || !range) return false;
-
-  const start = parseClockMinutes(range[1]);
-  const end = parseClockMinutes(range[2]);
-  return start !== null && end !== null && inputMinutes >= start && inputMinutes < end;
-}
-
-function parseConsultationTimes(value: unknown): string[] {
-  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
-  if (typeof value !== "string") return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === "string");
-  } catch {
-    return [value];
-  }
-  return [value];
-}
-
-function formatTime(minutes: number): string {
-  const hour = Math.floor(minutes / 60);
-  const minute = minutes % 60;
-  const meridiem = hour < 12 ? "AM" : "PM";
-  const hour12 = hour % 12 || 12;
-  return `${hour12}:${String(minute).padStart(2, "0")} ${meridiem}`;
-}
-
 function createTimeSlots(consultationTimes: string[]): string[] {
-  const slots = new Set<string>();
+  const slotsBySpan = new Map<string, { period: string; startMinutes: number; endMinutes: number }>();
   for (const consultationTime of consultationTimes) {
-    const range = consultationTime.match(/(.+?)\s*(?:-|–|to)\s*(.+)/i);
-    if (!range) continue;
-
-    const start = parseClockMinutes(range[1]);
-    const end = parseClockMinutes(range[2]);
-    if (start === null || end === null || end <= start) continue;
-
-    for (let minutes = start; minutes < end; minutes += 30) slots.add(formatTime(minutes));
+    const parsed = parseTimePeriod(consultationTime);
+    if (!parsed) continue;
+    const spanKey = `${parsed.startMinutes}:${parsed.endMinutes}`;
+    if (!slotsBySpan.has(spanKey)) slotsBySpan.set(spanKey, parsed);
   }
-  return [...slots].sort((left, right) => parseClockMinutes(left)! - parseClockMinutes(right)!);
+  return [...slotsBySpan.values()]
+    .sort((left, right) => left.startMinutes - right.startMinutes || left.endMinutes - right.endMinutes)
+    .map((slot) => slot.period);
 }
 
 async function saveConversation(
@@ -204,21 +161,21 @@ async function sendTimeOptions(
   const pageSize = 8;
   const rows = times.slice(pageOffset, pageOffset + pageSize).map((time) => ({
     id: `time:${time}`,
-    title: time,
+    title: formatWhatsAppPeriodTitle(time),
   }));
 
   if (pageOffset > 0) {
-    rows.push({ id: `time-page:${Math.max(0, pageOffset - pageSize)}`, title: "Previous times" });
+    rows.push({ id: `time-page:${Math.max(0, pageOffset - pageSize)}`, title: "Previous periods" });
   }
   if (pageOffset + pageSize < times.length) {
-    rows.push({ id: `time-page:${pageOffset + pageSize}`, title: "More times" });
+    rows.push({ id: `time-page:${pageOffset + pageSize}`, title: "More periods" });
   }
 
   await sendWhatsAppListMessage({
     to,
-    message: `Choose a 30-minute start time for ${state.bookingDate ? displayDate(state.bookingDate) : "your selected date"}.`,
-    buttonLabel: "Choose a time",
-    sectionTitle: "Available times",
+    message: `Choose a consultation period for ${state.bookingDate ? displayDate(state.bookingDate) : "your selected date"}.`,
+    buttonLabel: "Choose a period",
+    sectionTitle: "Consultation periods",
     rows,
   });
 }
@@ -256,7 +213,7 @@ async function sendCancellationOptions(
   const pageRows = result.rows.slice(safeOffset, safeOffset + pageSize).map((booking) => ({
     id: `cancel-booking:${booking.id}`,
     title: `#${booking.id} ${displayDate(booking.booking_date)}`.slice(0, 24),
-    description: `${booking.doctor_name} at ${booking.booking_time} (token ${booking.token_number})`.slice(0, 72),
+    description: `${booking.doctor_name} (${booking.booking_time}, token ${booking.token_number})`.slice(0, 72),
   }));
 
   const rows: Array<{ id: string; title: string; description?: string }> = [...pageRows];
@@ -345,7 +302,7 @@ async function handleCancellationSelection(
   await sendCancellationOptions(
     phoneNumber,
     0,
-    `Cancelled booking #${booking.id} for ${booking.doctor_name} on ${displayDate(booking.booking_date)} at ${booking.booking_time}. Select another booking or choose Done.`,
+    `Cancelled booking #${booking.id} for ${booking.doctor_name} on ${displayDate(booking.booking_date)} (${booking.booking_time}). Select another booking or choose Done.`,
   );
 }
 
@@ -358,12 +315,13 @@ async function createBooking(
   if (!state.doctorId || !state.doctorName || !state.bookingDate || !state.bookingTime || !state.patientName) {
     throw new Error("Booking conversation is missing required state");
   }
-  if (isBookingSlotOver(state.bookingDate, state.bookingTime)) throw new Error("SLOT_PASSED");
+  const { period: bookingTime } = requireTimePeriod(state.bookingTime);
+  if (isBookingSlotOver(state.bookingDate, bookingTime)) throw new Error("SLOT_PASSED");
 
   const client: PoolClient = await pool.connect();
   try {
     await client.query("BEGIN");
-    const slotKey = `${state.doctorId}:${state.bookingDate}:${state.bookingTime}`;
+    const slotKey = `${state.doctorId}:${state.bookingDate}:${bookingTime}`;
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [slotKey]);
 
     const doctorResult = await client.query<{ count: number; name: string }>(
@@ -377,7 +335,7 @@ async function createBooking(
       `SELECT COUNT(*)::integer AS "used"
        FROM "bookings"
        WHERE "doctor_id" = $1 AND "booking_date" = $2 AND "booking_time" = $3`,
-      [String(state.doctorId), state.bookingDate, state.bookingTime],
+      [String(state.doctorId), state.bookingDate, bookingTime],
     );
     const used = usageResult.rows[0]?.used ?? 0;
     const capacity = Math.min(doctor.count, MAX_BOOKING_CAPACITY);
@@ -395,7 +353,7 @@ async function createBooking(
        )
        ORDER BY slot.token_number
        LIMIT 1`,
-      [String(state.doctorId), state.bookingDate, state.bookingTime, used + 1],
+      [String(state.doctorId), state.bookingDate, bookingTime, used + 1],
     );
     const tokenNumber = tokenResult.rows[0]?.token_number;
     if (!tokenNumber) throw new Error("SLOT_FULL");
@@ -406,7 +364,7 @@ async function createBooking(
         "booking_time", "patient_phone", "doctor_id", "token_number", "status", "whatsapp_message_id"
       ) VALUES ($1, 'whatsapp', $2, $3, $4, $5, $6, $7, $8, false, $9)
       ON CONFLICT ("whatsapp_message_id") DO NOTHING`,
-      [state.patientName, doctor.name, state.bookingDate, patientAge, state.bookingTime,
+      [state.patientName, doctor.name, state.bookingDate, patientAge, bookingTime,
         patientPhone, String(state.doctorId), tokenNumber, messageId ?? null],
     );
 
@@ -515,11 +473,11 @@ export async function processTextMessage(
     }
 
     state.bookingDate = selectedDate;
-    state.consultationTimes ??= state.consultationTime ? [state.consultationTime] : [];
+    state.consultationTimes ??= state.consultationTime ? parseConsultationTimes(state.consultationTime) : [];
     state.availableTimes = createTimeSlots(state.consultationTimes);
     state.timePageOffset = 0;
     if (!state.availableTimes.length) {
-      await sendReply(phoneNumber, `No selectable time slots are configured for ${state.consultationTime ?? "this doctor"}. Please contact the clinic.`);
+      await sendReply(phoneNumber, `No selectable time periods are configured for ${state.consultationTime ?? "this doctor"}. Please contact the clinic.`);
       return;
     }
     await saveConversation(phoneNumber, "time", state);
@@ -535,23 +493,35 @@ export async function processTextMessage(
         await saveConversation(phoneNumber, "time", state);
         await sendTimeOptions(phoneNumber, state, pageOffset);
       } else {
-        await sendReply(phoneNumber, "That time selection is invalid. Send 'Hi' to start again.");
+        await sendReply(phoneNumber, "That time period selection is invalid. Send 'Hi' to start again.");
       }
       return;
     }
 
     const selectedTime = normalizedText.startsWith("time:")
-      ? normalizedText.slice("time:".length)
+      ? normalizedText.slice("time:".length).trim()
       : normalizedText;
     const availableTimes = state.availableTimes ?? [];
-    const consultationTimes = state.consultationTimes ?? (state.consultationTime ? [state.consultationTime] : []);
-    if (!consultationTimes.length || !availableTimes.includes(selectedTime) || !consultationTimes.some((range) => isWithinConsultationTime(selectedTime, range))) {
+    const consultationTimes = state.consultationTimes ?? (state.consultationTime ? parseConsultationTimes(state.consultationTime) : []);
+    const parsedSelected = parseTimePeriod(selectedTime);
+    const matchedSlot = availableTimes.find((slot) => slot === selectedTime)
+      ?? (parsedSelected
+        ? (() => {
+            const matches = availableTimes.filter((slot) => {
+              const parsedSlot = parseTimePeriod(slot);
+              return parsedSlot?.startMinutes === parsedSelected.startMinutes
+                && parsedSlot?.endMinutes === parsedSelected.endMinutes;
+            });
+            return matches.length === 1 ? matches[0] : undefined;
+          })()
+        : undefined);
+    if (!consultationTimes.length || !matchedSlot) {
       if (availableTimes.length) await sendTimeOptions(phoneNumber, state, state.timePageOffset ?? 0);
-      else await sendReply(phoneNumber, `That time is outside consultation hours (${state.consultationTime ?? "not available"}). Send 'Hi' to start again.`);
+      else await sendReply(phoneNumber, `That time period is outside consultation hours (${state.consultationTime ?? "not available"}). Send 'Hi' to start again.`);
       return;
     }
 
-    state.bookingTime = selectedTime;
+    state.bookingTime = matchedSlot;
     await saveConversation(phoneNumber, "patient_name", state);
     await sendReply(phoneNumber, "Please enter the patient's full name.");
     return;
@@ -579,17 +549,22 @@ export async function processTextMessage(
     const booking = await createBooking(state, phoneNumber, patientAge, messageId);
     await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
     await sendReply(phoneNumber,
-      `Booking confirmed!\nDoctor: ${state.doctorName}\nDate: ${displayDate(state.bookingDate ?? "")}\nTime: ${state.bookingTime}\nPatient: ${state.patientName}\nToken number: ${booking.tokenNumber}\n${booking.remaining} slot(s) remain for this time.`);
+      `Booking confirmed!\nDoctor: ${state.doctorName}\nDate: ${displayDate(state.bookingDate ?? "")}\nTime period: ${state.bookingTime}\nPatient: ${state.patientName}\nToken number: ${booking.tokenNumber}\n${booking.remaining} slot(s) remain for this time period.`);
   } catch (error) {
+    if (error instanceof BookingValidationError) {
+      await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
+      await sendReply(phoneNumber, "Your selected time is no longer valid as a consultation period. Send 'Hi' to choose a new date and time period.");
+      return;
+    }
     if (error instanceof Error && error.message === "SLOT_PASSED") {
       await pool.query('DELETE FROM "whatsapp_conversations" WHERE "phone_number" = $1', [phoneNumber]);
-      await sendReply(phoneNumber, "That appointment time has already passed. Send 'Hi' to choose a new date and time.");
+      await sendReply(phoneNumber, "That appointment time period has already passed. Send 'Hi' to choose a new date and time period.");
       return;
     }
     if (error instanceof Error && error.message === "SLOT_FULL") {
       await saveConversation(phoneNumber, "time", state);
       await sendReply(phoneNumber,
-        `That time is full for ${state.bookingDate ? displayDate(state.bookingDate) : "your selected date"}. Please choose another available time.`);
+        `That time period is full for ${state.bookingDate ? displayDate(state.bookingDate) : "your selected date"}. Please choose another available time period.`);
       await sendTimeOptions(phoneNumber, state, state.timePageOffset ?? 0);
       return;
     }
@@ -631,7 +606,12 @@ router.get("/", (req: Request, res: Response) => {
   const challenge = req.query["hub.challenge"];
 
   if (!verifyToken) return res.status(503).send("Webhook verification is not configured");
-  if (mode === "subscribe" && token === verifyToken && typeof challenge === "string") {
+  const tokenBuffer = typeof token === "string" ? Buffer.from(token) : null;
+  const verifyBuffer = Buffer.from(verifyToken);
+  const tokenMatches = tokenBuffer !== null
+    && tokenBuffer.length === verifyBuffer.length
+    && timingSafeEqual(tokenBuffer, verifyBuffer);
+  if (mode === "subscribe" && tokenMatches && typeof challenge === "string") {
     return res.status(200).send(challenge);
   }
   return res.sendStatus(403);
