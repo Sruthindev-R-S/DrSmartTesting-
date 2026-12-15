@@ -12,7 +12,7 @@ import userBookingRoutes from "./routes/booking.user.js";
 import bookingFindRoutes from "./routes/booking.find.js";
 import profileAddRoutes from "./routes/profile.add.js";
 import findProfileRoutes from "./routes/find.profile.js";
-import whatsappWebhookRoutes from "./routes/whatsapp.webhook.js";
+import whatsappWebhookRoutes, { startWhatsAppSessionTimeoutWatcher } from "./routes/whatsapp.webhook.js";
 import whatsappSendRoutes from "./routes/whatsapp.send.js";
 
 const PORT = process.env.PORT || 3000;
@@ -34,5 +34,6 @@ app.use("/", whatsappSendRoutes);
 
 
 app.listen(PORT, () => {
+  startWhatsAppSessionTimeoutWatcher();
   console.log(`Server running on port ${PORT}`);
 });
