@@ -51,6 +51,9 @@ export type BookingsMinAggregateOutputType = {
   token_number: number | null
   status: boolean | null
   whatsapp_message_id: string | null
+  payment_status: string | null
+  razorpay_order_id: string | null
+  razorpay_payment_id: string | null
 }
 
 export type BookingsMaxAggregateOutputType = {
@@ -66,6 +69,9 @@ export type BookingsMaxAggregateOutputType = {
   token_number: number | null
   status: boolean | null
   whatsapp_message_id: string | null
+  payment_status: string | null
+  razorpay_order_id: string | null
+  razorpay_payment_id: string | null
 }
 
 export type BookingsCountAggregateOutputType = {
@@ -81,6 +87,9 @@ export type BookingsCountAggregateOutputType = {
   token_number: number
   status: number
   whatsapp_message_id: number
+  payment_status: number
+  razorpay_order_id: number
+  razorpay_payment_id: number
   _all: number
 }
 
@@ -110,6 +119,9 @@ export type BookingsMinAggregateInputType = {
   token_number?: true
   status?: true
   whatsapp_message_id?: true
+  payment_status?: true
+  razorpay_order_id?: true
+  razorpay_payment_id?: true
 }
 
 export type BookingsMaxAggregateInputType = {
@@ -125,6 +137,9 @@ export type BookingsMaxAggregateInputType = {
   token_number?: true
   status?: true
   whatsapp_message_id?: true
+  payment_status?: true
+  razorpay_order_id?: true
+  razorpay_payment_id?: true
 }
 
 export type BookingsCountAggregateInputType = {
@@ -140,6 +155,9 @@ export type BookingsCountAggregateInputType = {
   token_number?: true
   status?: true
   whatsapp_message_id?: true
+  payment_status?: true
+  razorpay_order_id?: true
+  razorpay_payment_id?: true
   _all?: true
 }
 
@@ -242,6 +260,9 @@ export type BookingsGroupByOutputType = {
   token_number: number
   status: boolean
   whatsapp_message_id: string | null
+  payment_status: string
+  razorpay_order_id: string | null
+  razorpay_payment_id: string | null
   _count: BookingsCountAggregateOutputType | null
   _avg: BookingsAvgAggregateOutputType | null
   _sum: BookingsSumAggregateOutputType | null
@@ -280,6 +301,10 @@ export type bookingsWhereInput = {
   token_number?: Prisma.IntFilter<"bookings"> | number
   status?: Prisma.BoolFilter<"bookings"> | boolean
   whatsapp_message_id?: Prisma.StringNullableFilter<"bookings"> | string | null
+  payment_status?: Prisma.StringFilter<"bookings"> | string
+  razorpay_order_id?: Prisma.StringNullableFilter<"bookings"> | string | null
+  razorpay_payment_id?: Prisma.StringNullableFilter<"bookings"> | string | null
+  payments?: Prisma.PaymentsListRelationFilter
 }
 
 export type bookingsOrderByWithRelationInput = {
@@ -295,11 +320,16 @@ export type bookingsOrderByWithRelationInput = {
   token_number?: Prisma.SortOrder
   status?: Prisma.SortOrder
   whatsapp_message_id?: Prisma.SortOrderInput | Prisma.SortOrder
+  payment_status?: Prisma.SortOrder
+  razorpay_order_id?: Prisma.SortOrderInput | Prisma.SortOrder
+  razorpay_payment_id?: Prisma.SortOrderInput | Prisma.SortOrder
+  payments?: Prisma.paymentsOrderByRelationAggregateInput
 }
 
 export type bookingsWhereUniqueInput = Prisma.AtLeast<{
   id?: number
   whatsapp_message_id?: string
+  razorpay_order_id?: string
   AND?: Prisma.bookingsWhereInput | Prisma.bookingsWhereInput[]
   OR?: Prisma.bookingsWhereInput[]
   NOT?: Prisma.bookingsWhereInput | Prisma.bookingsWhereInput[]
@@ -313,7 +343,10 @@ export type bookingsWhereUniqueInput = Prisma.AtLeast<{
   doctor_id?: Prisma.StringFilter<"bookings"> | string
   token_number?: Prisma.IntFilter<"bookings"> | number
   status?: Prisma.BoolFilter<"bookings"> | boolean
-}, "id" | "whatsapp_message_id">
+  payment_status?: Prisma.StringFilter<"bookings"> | string
+  razorpay_payment_id?: Prisma.StringNullableFilter<"bookings"> | string | null
+  payments?: Prisma.PaymentsListRelationFilter
+}, "id" | "whatsapp_message_id" | "razorpay_order_id">
 
 export type bookingsOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -328,6 +361,9 @@ export type bookingsOrderByWithAggregationInput = {
   token_number?: Prisma.SortOrder
   status?: Prisma.SortOrder
   whatsapp_message_id?: Prisma.SortOrderInput | Prisma.SortOrder
+  payment_status?: Prisma.SortOrder
+  razorpay_order_id?: Prisma.SortOrderInput | Prisma.SortOrder
+  razorpay_payment_id?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.bookingsCountOrderByAggregateInput
   _avg?: Prisma.bookingsAvgOrderByAggregateInput
   _max?: Prisma.bookingsMaxOrderByAggregateInput
@@ -351,6 +387,9 @@ export type bookingsScalarWhereWithAggregatesInput = {
   token_number?: Prisma.IntWithAggregatesFilter<"bookings"> | number
   status?: Prisma.BoolWithAggregatesFilter<"bookings"> | boolean
   whatsapp_message_id?: Prisma.StringNullableWithAggregatesFilter<"bookings"> | string | null
+  payment_status?: Prisma.StringWithAggregatesFilter<"bookings"> | string
+  razorpay_order_id?: Prisma.StringNullableWithAggregatesFilter<"bookings"> | string | null
+  razorpay_payment_id?: Prisma.StringNullableWithAggregatesFilter<"bookings"> | string | null
 }
 
 export type bookingsCreateInput = {
@@ -365,6 +404,10 @@ export type bookingsCreateInput = {
   token_number?: number
   status?: boolean
   whatsapp_message_id?: string | null
+  payment_status?: string
+  razorpay_order_id?: string | null
+  razorpay_payment_id?: string | null
+  payments?: Prisma.paymentsCreateNestedManyWithoutBookingInput
 }
 
 export type bookingsUncheckedCreateInput = {
@@ -380,6 +423,10 @@ export type bookingsUncheckedCreateInput = {
   token_number?: number
   status?: boolean
   whatsapp_message_id?: string | null
+  payment_status?: string
+  razorpay_order_id?: string | null
+  razorpay_payment_id?: string | null
+  payments?: Prisma.paymentsUncheckedCreateNestedManyWithoutBookingInput
 }
 
 export type bookingsUpdateInput = {
@@ -394,6 +441,10 @@ export type bookingsUpdateInput = {
   token_number?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.BoolFieldUpdateOperationsInput | boolean
   whatsapp_message_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  payment_status?: Prisma.StringFieldUpdateOperationsInput | string
+  razorpay_order_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  razorpay_payment_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  payments?: Prisma.paymentsUpdateManyWithoutBookingNestedInput
 }
 
 export type bookingsUncheckedUpdateInput = {
@@ -409,6 +460,10 @@ export type bookingsUncheckedUpdateInput = {
   token_number?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.BoolFieldUpdateOperationsInput | boolean
   whatsapp_message_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  payment_status?: Prisma.StringFieldUpdateOperationsInput | string
+  razorpay_order_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  razorpay_payment_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  payments?: Prisma.paymentsUncheckedUpdateManyWithoutBookingNestedInput
 }
 
 export type bookingsCreateManyInput = {
@@ -424,6 +479,9 @@ export type bookingsCreateManyInput = {
   token_number?: number
   status?: boolean
   whatsapp_message_id?: string | null
+  payment_status?: string
+  razorpay_order_id?: string | null
+  razorpay_payment_id?: string | null
 }
 
 export type bookingsUpdateManyMutationInput = {
@@ -438,6 +496,9 @@ export type bookingsUpdateManyMutationInput = {
   token_number?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.BoolFieldUpdateOperationsInput | boolean
   whatsapp_message_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  payment_status?: Prisma.StringFieldUpdateOperationsInput | string
+  razorpay_order_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  razorpay_payment_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type bookingsUncheckedUpdateManyInput = {
@@ -453,6 +514,9 @@ export type bookingsUncheckedUpdateManyInput = {
   token_number?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.BoolFieldUpdateOperationsInput | boolean
   whatsapp_message_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  payment_status?: Prisma.StringFieldUpdateOperationsInput | string
+  razorpay_order_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  razorpay_payment_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type bookingsCountOrderByAggregateInput = {
@@ -468,6 +532,9 @@ export type bookingsCountOrderByAggregateInput = {
   token_number?: Prisma.SortOrder
   status?: Prisma.SortOrder
   whatsapp_message_id?: Prisma.SortOrder
+  payment_status?: Prisma.SortOrder
+  razorpay_order_id?: Prisma.SortOrder
+  razorpay_payment_id?: Prisma.SortOrder
 }
 
 export type bookingsAvgOrderByAggregateInput = {
@@ -489,6 +556,9 @@ export type bookingsMaxOrderByAggregateInput = {
   token_number?: Prisma.SortOrder
   status?: Prisma.SortOrder
   whatsapp_message_id?: Prisma.SortOrder
+  payment_status?: Prisma.SortOrder
+  razorpay_order_id?: Prisma.SortOrder
+  razorpay_payment_id?: Prisma.SortOrder
 }
 
 export type bookingsMinOrderByAggregateInput = {
@@ -504,6 +574,9 @@ export type bookingsMinOrderByAggregateInput = {
   token_number?: Prisma.SortOrder
   status?: Prisma.SortOrder
   whatsapp_message_id?: Prisma.SortOrder
+  payment_status?: Prisma.SortOrder
+  razorpay_order_id?: Prisma.SortOrder
+  razorpay_payment_id?: Prisma.SortOrder
 }
 
 export type bookingsSumOrderByAggregateInput = {
@@ -512,10 +585,142 @@ export type bookingsSumOrderByAggregateInput = {
   token_number?: Prisma.SortOrder
 }
 
-export type NullableStringFieldUpdateOperationsInput = {
-  set?: string | null
+export type BookingsNullableScalarRelationFilter = {
+  is?: Prisma.bookingsWhereInput | null
+  isNot?: Prisma.bookingsWhereInput | null
 }
 
+export type bookingsCreateNestedOneWithoutPaymentsInput = {
+  create?: Prisma.XOR<Prisma.bookingsCreateWithoutPaymentsInput, Prisma.bookingsUncheckedCreateWithoutPaymentsInput>
+  connectOrCreate?: Prisma.bookingsCreateOrConnectWithoutPaymentsInput
+  connect?: Prisma.bookingsWhereUniqueInput
+}
+
+export type bookingsUpdateOneWithoutPaymentsNestedInput = {
+  create?: Prisma.XOR<Prisma.bookingsCreateWithoutPaymentsInput, Prisma.bookingsUncheckedCreateWithoutPaymentsInput>
+  connectOrCreate?: Prisma.bookingsCreateOrConnectWithoutPaymentsInput
+  upsert?: Prisma.bookingsUpsertWithoutPaymentsInput
+  disconnect?: Prisma.bookingsWhereInput | boolean
+  delete?: Prisma.bookingsWhereInput | boolean
+  connect?: Prisma.bookingsWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.bookingsUpdateToOneWithWhereWithoutPaymentsInput, Prisma.bookingsUpdateWithoutPaymentsInput>, Prisma.bookingsUncheckedUpdateWithoutPaymentsInput>
+}
+
+export type bookingsCreateWithoutPaymentsInput = {
+  patient_name: string
+  booking_type: string
+  doctor_name: string
+  booking_date: string
+  patient_age: number
+  booking_time: string
+  patient_phone: string
+  doctor_id: string
+  token_number?: number
+  status?: boolean
+  whatsapp_message_id?: string | null
+  payment_status?: string
+  razorpay_order_id?: string | null
+  razorpay_payment_id?: string | null
+}
+
+export type bookingsUncheckedCreateWithoutPaymentsInput = {
+  id?: number
+  patient_name: string
+  booking_type: string
+  doctor_name: string
+  booking_date: string
+  patient_age: number
+  booking_time: string
+  patient_phone: string
+  doctor_id: string
+  token_number?: number
+  status?: boolean
+  whatsapp_message_id?: string | null
+  payment_status?: string
+  razorpay_order_id?: string | null
+  razorpay_payment_id?: string | null
+}
+
+export type bookingsCreateOrConnectWithoutPaymentsInput = {
+  where: Prisma.bookingsWhereUniqueInput
+  create: Prisma.XOR<Prisma.bookingsCreateWithoutPaymentsInput, Prisma.bookingsUncheckedCreateWithoutPaymentsInput>
+}
+
+export type bookingsUpsertWithoutPaymentsInput = {
+  update: Prisma.XOR<Prisma.bookingsUpdateWithoutPaymentsInput, Prisma.bookingsUncheckedUpdateWithoutPaymentsInput>
+  create: Prisma.XOR<Prisma.bookingsCreateWithoutPaymentsInput, Prisma.bookingsUncheckedCreateWithoutPaymentsInput>
+  where?: Prisma.bookingsWhereInput
+}
+
+export type bookingsUpdateToOneWithWhereWithoutPaymentsInput = {
+  where?: Prisma.bookingsWhereInput
+  data: Prisma.XOR<Prisma.bookingsUpdateWithoutPaymentsInput, Prisma.bookingsUncheckedUpdateWithoutPaymentsInput>
+}
+
+export type bookingsUpdateWithoutPaymentsInput = {
+  patient_name?: Prisma.StringFieldUpdateOperationsInput | string
+  booking_type?: Prisma.StringFieldUpdateOperationsInput | string
+  doctor_name?: Prisma.StringFieldUpdateOperationsInput | string
+  booking_date?: Prisma.StringFieldUpdateOperationsInput | string
+  patient_age?: Prisma.IntFieldUpdateOperationsInput | number
+  booking_time?: Prisma.StringFieldUpdateOperationsInput | string
+  patient_phone?: Prisma.StringFieldUpdateOperationsInput | string
+  doctor_id?: Prisma.StringFieldUpdateOperationsInput | string
+  token_number?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  whatsapp_message_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  payment_status?: Prisma.StringFieldUpdateOperationsInput | string
+  razorpay_order_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  razorpay_payment_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+}
+
+export type bookingsUncheckedUpdateWithoutPaymentsInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  patient_name?: Prisma.StringFieldUpdateOperationsInput | string
+  booking_type?: Prisma.StringFieldUpdateOperationsInput | string
+  doctor_name?: Prisma.StringFieldUpdateOperationsInput | string
+  booking_date?: Prisma.StringFieldUpdateOperationsInput | string
+  patient_age?: Prisma.IntFieldUpdateOperationsInput | number
+  booking_time?: Prisma.StringFieldUpdateOperationsInput | string
+  patient_phone?: Prisma.StringFieldUpdateOperationsInput | string
+  doctor_id?: Prisma.StringFieldUpdateOperationsInput | string
+  token_number?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  whatsapp_message_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  payment_status?: Prisma.StringFieldUpdateOperationsInput | string
+  razorpay_order_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  razorpay_payment_id?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+}
+
+
+/**
+ * Count Type BookingsCountOutputType
+ */
+
+export type BookingsCountOutputType = {
+  payments: number
+}
+
+export type BookingsCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  payments?: boolean | BookingsCountOutputTypeCountPaymentsArgs
+}
+
+/**
+ * BookingsCountOutputType without action
+ */
+export type BookingsCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the BookingsCountOutputType
+   */
+  select?: Prisma.BookingsCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * BookingsCountOutputType without action
+ */
+export type BookingsCountOutputTypeCountPaymentsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.paymentsWhereInput
+}
 
 
 export type bookingsSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -531,6 +736,11 @@ export type bookingsSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   token_number?: boolean
   status?: boolean
   whatsapp_message_id?: boolean
+  payment_status?: boolean
+  razorpay_order_id?: boolean
+  razorpay_payment_id?: boolean
+  payments?: boolean | Prisma.bookings$paymentsArgs<ExtArgs>
+  _count?: boolean | Prisma.BookingsCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["bookings"]>
 
 export type bookingsSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -546,6 +756,9 @@ export type bookingsSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   token_number?: boolean
   status?: boolean
   whatsapp_message_id?: boolean
+  payment_status?: boolean
+  razorpay_order_id?: boolean
+  razorpay_payment_id?: boolean
 }, ExtArgs["result"]["bookings"]>
 
 export type bookingsSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -561,6 +774,9 @@ export type bookingsSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   token_number?: boolean
   status?: boolean
   whatsapp_message_id?: boolean
+  payment_status?: boolean
+  razorpay_order_id?: boolean
+  razorpay_payment_id?: boolean
 }, ExtArgs["result"]["bookings"]>
 
 export type bookingsSelectScalar = {
@@ -576,13 +792,24 @@ export type bookingsSelectScalar = {
   token_number?: boolean
   status?: boolean
   whatsapp_message_id?: boolean
+  payment_status?: boolean
+  razorpay_order_id?: boolean
+  razorpay_payment_id?: boolean
 }
 
-export type bookingsOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "patient_name" | "booking_type" | "doctor_name" | "booking_date" | "patient_age" | "booking_time" | "patient_phone" | "doctor_id" | "token_number" | "status" | "whatsapp_message_id", ExtArgs["result"]["bookings"]>
+export type bookingsOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "patient_name" | "booking_type" | "doctor_name" | "booking_date" | "patient_age" | "booking_time" | "patient_phone" | "doctor_id" | "token_number" | "status" | "whatsapp_message_id" | "payment_status" | "razorpay_order_id" | "razorpay_payment_id", ExtArgs["result"]["bookings"]>
+export type bookingsInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  payments?: boolean | Prisma.bookings$paymentsArgs<ExtArgs>
+  _count?: boolean | Prisma.BookingsCountOutputTypeDefaultArgs<ExtArgs>
+}
+export type bookingsIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
+export type bookingsIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
 
 export type $bookingsPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "bookings"
-  objects: {}
+  objects: {
+    payments: Prisma.$paymentsPayload<ExtArgs>[]
+  }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
     patient_name: string
@@ -596,6 +823,9 @@ export type $bookingsPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     token_number: number
     status: boolean
     whatsapp_message_id: string | null
+    payment_status: string
+    razorpay_order_id: string | null
+    razorpay_payment_id: string | null
   }, ExtArgs["result"]["bookings"]>
   composites: {}
 }
@@ -990,6 +1220,7 @@ readonly fields: bookingsFieldRefs;
  */
 export interface Prisma__bookingsClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  payments<T extends Prisma.bookings$paymentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.bookings$paymentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$paymentsPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1031,6 +1262,9 @@ export interface bookingsFieldRefs {
   readonly token_number: Prisma.FieldRef<"bookings", 'Int'>
   readonly status: Prisma.FieldRef<"bookings", 'Boolean'>
   readonly whatsapp_message_id: Prisma.FieldRef<"bookings", 'String'>
+  readonly payment_status: Prisma.FieldRef<"bookings", 'String'>
+  readonly razorpay_order_id: Prisma.FieldRef<"bookings", 'String'>
+  readonly razorpay_payment_id: Prisma.FieldRef<"bookings", 'String'>
 }
     
 
@@ -1047,6 +1281,10 @@ export type bookingsFindUniqueArgs<ExtArgs extends runtime.Types.Extensions.Inte
    * Omit specific fields from the bookings
    */
   omit?: Prisma.bookingsOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.bookingsInclude<ExtArgs> | null
   /**
    * Filter, which bookings to fetch.
    */
@@ -1066,6 +1304,10 @@ export type bookingsFindUniqueOrThrowArgs<ExtArgs extends runtime.Types.Extensio
    */
   omit?: Prisma.bookingsOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.bookingsInclude<ExtArgs> | null
+  /**
    * Filter, which bookings to fetch.
    */
   where: Prisma.bookingsWhereUniqueInput
@@ -1083,6 +1325,10 @@ export type bookingsFindFirstArgs<ExtArgs extends runtime.Types.Extensions.Inter
    * Omit specific fields from the bookings
    */
   omit?: Prisma.bookingsOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.bookingsInclude<ExtArgs> | null
   /**
    * Filter, which bookings to fetch.
    */
@@ -1132,6 +1378,10 @@ export type bookingsFindFirstOrThrowArgs<ExtArgs extends runtime.Types.Extension
    */
   omit?: Prisma.bookingsOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.bookingsInclude<ExtArgs> | null
+  /**
    * Filter, which bookings to fetch.
    */
   where?: Prisma.bookingsWhereInput
@@ -1179,6 +1429,10 @@ export type bookingsFindManyArgs<ExtArgs extends runtime.Types.Extensions.Intern
    * Omit specific fields from the bookings
    */
   omit?: Prisma.bookingsOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.bookingsInclude<ExtArgs> | null
   /**
    * Filter, which bookings to fetch.
    */
@@ -1228,6 +1482,10 @@ export type bookingsCreateArgs<ExtArgs extends runtime.Types.Extensions.Internal
    */
   omit?: Prisma.bookingsOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.bookingsInclude<ExtArgs> | null
+  /**
    * The data needed to create a bookings.
    */
   data: Prisma.XOR<Prisma.bookingsCreateInput, Prisma.bookingsUncheckedCreateInput>
@@ -1275,6 +1533,10 @@ export type bookingsUpdateArgs<ExtArgs extends runtime.Types.Extensions.Internal
    * Omit specific fields from the bookings
    */
   omit?: Prisma.bookingsOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.bookingsInclude<ExtArgs> | null
   /**
    * The data needed to update a bookings.
    */
@@ -1342,6 +1604,10 @@ export type bookingsUpsertArgs<ExtArgs extends runtime.Types.Extensions.Internal
    */
   omit?: Prisma.bookingsOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.bookingsInclude<ExtArgs> | null
+  /**
    * The filter to search for the bookings to update in case it exists.
    */
   where: Prisma.bookingsWhereUniqueInput
@@ -1368,6 +1634,10 @@ export type bookingsDeleteArgs<ExtArgs extends runtime.Types.Extensions.Internal
    */
   omit?: Prisma.bookingsOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.bookingsInclude<ExtArgs> | null
+  /**
    * Filter which bookings to delete.
    */
   where: Prisma.bookingsWhereUniqueInput
@@ -1388,6 +1658,30 @@ export type bookingsDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.Inte
 }
 
 /**
+ * bookings.payments
+ */
+export type bookings$paymentsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the payments
+   */
+  select?: Prisma.paymentsSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the payments
+   */
+  omit?: Prisma.paymentsOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.paymentsInclude<ExtArgs> | null
+  where?: Prisma.paymentsWhereInput
+  orderBy?: Prisma.paymentsOrderByWithRelationInput | Prisma.paymentsOrderByWithRelationInput[]
+  cursor?: Prisma.paymentsWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.PaymentsScalarFieldEnum | Prisma.PaymentsScalarFieldEnum[]
+}
+
+/**
  * bookings without action
  */
 export type bookingsDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1399,4 +1693,8 @@ export type bookingsDefaultArgs<ExtArgs extends runtime.Types.Extensions.Interna
    * Omit specific fields from the bookings
    */
   omit?: Prisma.bookingsOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.bookingsInclude<ExtArgs> | null
 }

@@ -1,0 +1,163 @@
+DOCTOR LEAVE API
+================
+
+Authentication
+--------------
+All endpoints require a doctor JWT (obtained from POST /dr/login):
+
+  Authorization: Bearer <accessToken>
+
+Only a token with the "doctor" role can read, set, or cancel leaves. The doctor
+ID is extracted from the verified token; never pass doctor_id from the client.
+
+Timezone & Date Format
+----------------------
+- All dates must use YYYY-MM-DD format (for example, "2026-12-18").
+- Time slots use period strings such as "10:00 AM - 02:00 PM" or "12 - 2".
+- Past checks use BOOKING_TIME_ZONE on the server (default: Asia/Kolkata).
+
+
+1. Get doctor leaves
+--------------------
+
+  GET /dr/leave
+
+Returns the doctor's full-day leaves, time-slot leaves, configured consultation
+periods, and available weekdays (useful for rendering a leave calendar/picker).
+
+Response (200 OK):
+
+  {
+    "leave_dates": ["2026-12-20"],
+    "leave_slots": [
+      { "date": "2026-12-18", "time": "10:00 AM - 02:00 PM" }
+    ],
+    "consultation_time": ["10:00 AM - 02:00 PM", "04:00 PM - 06:00 PM"],
+    "available_days": ["Monday", "Tuesday", "Wednesday", "Friday"]
+  }
+
+
+2. Set leave / cancel a date or specific time slot
+--------------------------------------------------
+
+  POST /dr/leave
+  Content-Type: application/json
+
+Use this endpoint to cancel an entire date OR cancel only specific time slot(s)
+on a date.
+
+Request fields:
+  - date (required): string in YYYY-MM-DD format (today or a future date).
+      Aliases accepted: leave_date, booking_date.
+  - time (optional): single time period string, e.g. "10:00 AM - 02:00 PM" or "10 - 2".
+      Aliases accepted: time_slot, booking_time.
+      Omit both time and times to cancel the entire date.
+  - times (optional): array of 1-24 time period strings.
+      Alias accepted: time_slots. Do not send both time and times.
+  - cancel_bookings (optional, default: true): boolean.
+      When true, existing patient bookings on the cancelled date (or overlapping
+      the cancelled time slot) are deleted/cancelled. Any affected WhatsApp
+      bookings are notified if WhatsApp Cloud API credentials are configured.
+      Set to false to block new bookings without removing existing bookings.
+
+Note: If "time" matches one of the doctor's configured consultation_time spans
+(e.g. "10 - 2" matches "10:00 AM - 02:00 PM"), it is normalized to the configured
+slot label.
+
+Example A - Cancel an entire date:
+
+  {
+    "date": "2026-12-18"
+  }
+
+Response A (200 OK):
+
+  {
+    "message": "Leave set for 2026-12-18",
+    "scope": "date",
+    "date": "2026-12-18",
+    "cancelled_times": [],
+    "cancelled_bookings_count": 2,
+    "leave_dates": ["2026-12-18"],
+    "leave_slots": []
+  }
+
+Example B - Cancel only one time slot on a date:
+
+  {
+    "date": "2026-12-18",
+    "time": "10:00 AM - 02:00 PM"
+  }
+
+Response B (200 OK):
+
+  {
+    "message": "Leave set for 2026-12-18 (10:00 AM - 02:00 PM)",
+    "scope": "time_slot",
+    "date": "2026-12-18",
+    "cancelled_times": ["10:00 AM - 02:00 PM"],
+    "cancelled_bookings_count": 1,
+    "leave_dates": [],
+    "leave_slots": [
+      { "date": "2026-12-18", "time": "10:00 AM - 02:00 PM" }
+    ]
+  }
+
+
+3. Remove leave / reopen a date or time slot
+--------------------------------------------
+
+  DELETE /dr/leave
+  Content-Type: application/json
+
+Removes a previously set leave so patients can book that date or slot again.
+Parameters can be sent in the JSON body or as query parameters
+(e.g. DELETE /dr/leave?date=2026-12-18&time=10%20-%202; send arrays via JSON body).
+
+Request fields:
+  - date (required): string in YYYY-MM-DD format.
+  - time / times (optional): omit to remove the full-date leave and all slot
+      leaves on that date. Provide time/times to reopen only those specific
+      slots. If the date previously had a full-date leave, reopening one slot
+      keeps the doctor's other consultation_time slots on leave.
+
+Example - Reopen a single time slot:
+
+  {
+    "date": "2026-12-18",
+    "time": "10:00 AM - 02:00 PM"
+  }
+
+Response (200 OK):
+
+  {
+    "message": "Leave cancelled for 2026-12-18 (10:00 AM - 02:00 PM)",
+    "scope": "time_slot",
+    "date": "2026-12-18",
+    "restored_times": ["10:00 AM - 02:00 PM"],
+    "leave_dates": [],
+    "leave_slots": []
+  }
+
+
+4. Error Responses
+------------------
+  - 400 Bad Request: invalid JSON body, missing/invalid YYYY-MM-DD date, past date,
+      invalid time period, ended time slot, both time and times sent, or
+      non-boolean cancel_bookings.
+  - 401 Unauthorized: missing, invalid, or expired Bearer token.
+  - 403 Forbidden: authenticated account is not a doctor.
+  - 404 Not Found: doctor not found, or (on DELETE /dr/leave) no matching leave
+      exists for that date or time slot.
+
+
+5. Integration Notes for Frontend & Booking Flows
+-------------------------------------------------
+- Doctor Profile: GET /dr/profile and PATCH /dr/profile also return and support
+  both leave_dates (string[]) and leave_slots ({ date, time }[]).
+- Booking Endpoints: POST /user/booking and POST /guest/guest-booking reject
+  attempts to book a cancelled date or overlapping leave slot with HTTP 409:
+    "Doctor is on leave for this date"
+    "Doctor is on leave for this time slot"
+- WhatsApp Booking: automatically hides full-day leave dates and cancelled
+  time slots within the 7-day booking window.

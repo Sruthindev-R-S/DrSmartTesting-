@@ -5,6 +5,7 @@ import emailVerificationRoutes from "./routes/dr.emailverification.js";
 import drLoginRoutes from "./routes/dr.login.js";
 import drProfileRoutes from "./routes/dr.profile.js";
 import drLeaveRoutes from "./routes/dr.leave.js";
+import drSubscriptionRoutes from "./routes/dr.subscription.js";
 import guestBookingRoutes from "./routes/guest.booking.js";
 import findDoctorRoutes from "./routes/find.doctor.js";
 import userRoutes from "./routes/user.registration.js";
@@ -15,6 +16,7 @@ import profileAddRoutes from "./routes/profile.add.js";
 import findProfileRoutes from "./routes/find.profile.js";
 import whatsappWebhookRoutes, { startWhatsAppSessionTimeoutWatcher } from "./routes/whatsapp.webhook.js";
 import whatsappSendRoutes from "./routes/whatsapp.send.js";
+import razorpayWebhookRoutes from "./routes/razorpay.webhook.js";
 
 const PORT = process.env.PORT || 3000;
 
@@ -23,6 +25,7 @@ app.use("/dr", emailVerificationRoutes);
 app.use("/dr", drLoginRoutes);
 app.use("/dr", drProfileRoutes);
 app.use("/dr", drLeaveRoutes);
+app.use("/dr", drSubscriptionRoutes);
 //app.use("/guest", guestBookingRoutes);
 //app.use("/", findDoctorRoutes);
 // app.use("/user", userRoutes);
@@ -32,6 +35,7 @@ app.use("/dr", drLeaveRoutes);
 // app.use("/user", profileAddRoutes);
 // app.use("/user", findProfileRoutes);
 app.use("/webhooks/whatsapp", whatsappWebhookRoutes);
+app.use("/webhooks/razorpay", razorpayWebhookRoutes);
 app.use("/", whatsappSendRoutes);
 
 

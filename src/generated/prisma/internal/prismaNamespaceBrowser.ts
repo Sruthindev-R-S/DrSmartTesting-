@@ -54,6 +54,10 @@ export const ModelName = {
   Doctor: 'Doctor',
   otp: 'otp',
   bookings: 'bookings',
+  payments: 'payments',
+  razorpay_webhook_events: 'razorpay_webhook_events',
+  subscription_plans: 'subscription_plans',
+  doctor_subscriptions: 'doctor_subscriptions',
   whatsapp_conversations: 'whatsapp_conversations',
   user: 'user',
   profile: 'profile'
@@ -87,7 +91,10 @@ export const DoctorScalarFieldEnum = {
   consultation_time: 'consultation_time',
   leave_dates: 'leave_dates',
   verified: 'verified',
-  count: 'count'
+  count: 'count',
+  subscription_status: 'subscription_status',
+  subscription_plan: 'subscription_plan',
+  subscription_expires_at: 'subscription_expires_at'
 } as const
 
 export type DoctorScalarFieldEnum = (typeof DoctorScalarFieldEnum)[keyof typeof DoctorScalarFieldEnum]
@@ -116,10 +123,103 @@ export const BookingsScalarFieldEnum = {
   doctor_id: 'doctor_id',
   token_number: 'token_number',
   status: 'status',
-  whatsapp_message_id: 'whatsapp_message_id'
+  whatsapp_message_id: 'whatsapp_message_id',
+  payment_status: 'payment_status',
+  razorpay_order_id: 'razorpay_order_id',
+  razorpay_payment_id: 'razorpay_payment_id'
 } as const
 
 export type BookingsScalarFieldEnum = (typeof BookingsScalarFieldEnum)[keyof typeof BookingsScalarFieldEnum]
+
+
+export const PaymentsScalarFieldEnum = {
+  id: 'id',
+  booking_id: 'booking_id',
+  doctor_id: 'doctor_id',
+  razorpay_payment_id: 'razorpay_payment_id',
+  razorpay_order_id: 'razorpay_order_id',
+  razorpay_payment_link_id: 'razorpay_payment_link_id',
+  razorpay_subscription_id: 'razorpay_subscription_id',
+  razorpay_refund_id: 'razorpay_refund_id',
+  event: 'event',
+  status: 'status',
+  amount: 'amount',
+  amount_refunded: 'amount_refunded',
+  currency: 'currency',
+  method: 'method',
+  email: 'email',
+  contact: 'contact',
+  error_code: 'error_code',
+  error_description: 'error_description',
+  notes: 'notes',
+  raw_payload: 'raw_payload',
+  created_at: 'created_at',
+  updated_at: 'updated_at'
+} as const
+
+export type PaymentsScalarFieldEnum = (typeof PaymentsScalarFieldEnum)[keyof typeof PaymentsScalarFieldEnum]
+
+
+export const Razorpay_webhook_eventsScalarFieldEnum = {
+  id: 'id',
+  event_id: 'event_id',
+  event_name: 'event_name',
+  account_id: 'account_id',
+  razorpay_payment_id: 'razorpay_payment_id',
+  razorpay_order_id: 'razorpay_order_id',
+  razorpay_refund_id: 'razorpay_refund_id',
+  razorpay_payment_link_id: 'razorpay_payment_link_id',
+  razorpay_subscription_id: 'razorpay_subscription_id',
+  payload: 'payload',
+  created_at: 'created_at',
+  processed_at: 'processed_at'
+} as const
+
+export type Razorpay_webhook_eventsScalarFieldEnum = (typeof Razorpay_webhook_eventsScalarFieldEnum)[keyof typeof Razorpay_webhook_eventsScalarFieldEnum]
+
+
+export const Subscription_plansScalarFieldEnum = {
+  code: 'code',
+  name: 'name',
+  description: 'description',
+  period: 'period',
+  interval: 'interval',
+  amount: 'amount',
+  currency: 'currency',
+  total_count: 'total_count',
+  razorpay_plan_id: 'razorpay_plan_id',
+  active: 'active',
+  created_at: 'created_at',
+  updated_at: 'updated_at'
+} as const
+
+export type Subscription_plansScalarFieldEnum = (typeof Subscription_plansScalarFieldEnum)[keyof typeof Subscription_plansScalarFieldEnum]
+
+
+export const Doctor_subscriptionsScalarFieldEnum = {
+  id: 'id',
+  doctor_id: 'doctor_id',
+  plan_code: 'plan_code',
+  razorpay_subscription_id: 'razorpay_subscription_id',
+  razorpay_plan_id: 'razorpay_plan_id',
+  razorpay_customer_id: 'razorpay_customer_id',
+  status: 'status',
+  short_url: 'short_url',
+  total_count: 'total_count',
+  paid_count: 'paid_count',
+  remaining_count: 'remaining_count',
+  current_start: 'current_start',
+  current_end: 'current_end',
+  charge_at: 'charge_at',
+  ended_at: 'ended_at',
+  cancel_at_cycle_end: 'cancel_at_cycle_end',
+  notes: 'notes',
+  raw_payload: 'raw_payload',
+  created_at: 'created_at',
+  updated_at: 'updated_at'
+} as const
+
+export type Doctor_subscriptionsScalarFieldEnum = (typeof Doctor_subscriptionsScalarFieldEnum)[keyof typeof Doctor_subscriptionsScalarFieldEnum]
 
 
 export const Whatsapp_conversationsScalarFieldEnum = {

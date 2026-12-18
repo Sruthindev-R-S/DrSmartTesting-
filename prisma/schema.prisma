@@ -8,18 +8,23 @@ datasource db {
 }
 
 model Doctor {
-  id                   Int      @id @default(autoincrement())
-  name                 String
-  password             String
-  email                String   @unique
-  phone_number         String   @unique
-  medical_qualifications Json
-  specialty            String   @default("")
-  available_days       Json
-  consultation_time    Json
-  leave_dates          Json     @default("[]")
-  verified             Boolean @default(false)
-  count                Int      @default(0)
+  id                      Int                    @id @default(autoincrement())
+  name                    String
+  password                String
+  email                   String                 @unique
+  phone_number            String                 @unique
+  medical_qualifications  Json
+  specialty               String                 @default("")
+  available_days          Json
+  consultation_time       Json
+  leave_dates             Json                   @default("[]")
+  verified                Boolean                @default(false)
+  count                   Int                    @default(0)
+  subscription_status     String                 @default("inactive")
+  subscription_plan       String?
+  subscription_expires_at DateTime?
+  subscriptions           doctor_subscriptions[]
+  payments                payments[]
 }
 
 model otp {
@@ -31,7 +36,7 @@ model otp {
 }
 
 model bookings {
-  id                  Int      @id @default(autoincrement())
+  id                  Int        @id @default(autoincrement())
   patient_name        String
   booking_type        String
   doctor_name         String
@@ -40,9 +45,110 @@ model bookings {
   booking_time        String
   patient_phone       String
   doctor_id           String
-  token_number        Int      @default(1)
-  status              Boolean  @default(false)
-  whatsapp_message_id String?  @unique
+  token_number        Int        @default(1)
+  status              Boolean    @default(false)
+  whatsapp_message_id String?    @unique
+  payment_status      String     @default("unpaid")
+  razorpay_order_id   String?    @unique
+  razorpay_payment_id String?
+  payments            payments[]
+}
+
+model payments {
+  id                       Int       @id @default(autoincrement())
+  booking_id               Int?
+  booking                  bookings? @relation(fields: [booking_id], references: [id], onDelete: SetNull)
+  doctor_id                Int?
+  doctor                   Doctor?   @relation(fields: [doctor_id], references: [id], onDelete: SetNull)
+  razorpay_payment_id      String?   @unique
+  razorpay_order_id        String?
+  razorpay_payment_link_id String?
+  razorpay_subscription_id String?
+  razorpay_refund_id       String?
+  event                    String
+  status                   String
+  amount                   Int
+  amount_refunded          Int       @default(0)
+  currency                 String    @default("INR")
+  method                   String?
+  email                    String?
+  contact                  String?
+  error_code               String?
+  error_description        String?
+  notes                    Json      @default("{}")
+  raw_payload              Json
+  created_at               DateTime  @default(now())
+  updated_at               DateTime  @default(now()) @updatedAt
+
+  @@index([booking_id])
+  @@index([doctor_id])
+  @@index([razorpay_order_id])
+  @@index([razorpay_payment_link_id])
+  @@index([razorpay_subscription_id])
+}
+
+model razorpay_webhook_events {
+  id                       Int      @id @default(autoincrement())
+  event_id                 String?  @unique
+  event_name               String
+  account_id               String?
+  razorpay_payment_id      String?
+  razorpay_order_id        String?
+  razorpay_refund_id       String?
+  razorpay_payment_link_id String?
+  razorpay_subscription_id String?
+  payload                  Json
+  created_at               DateTime @default(now())
+  processed_at             DateTime @default(now())
+
+  @@index([event_name])
+  @@index([razorpay_payment_id])
+  @@index([razorpay_order_id])
+  @@index([razorpay_subscription_id])
+}
+
+model subscription_plans {
+  code             String                 @id
+  name             String
+  description      String                 @default("")
+  period           String
+  interval         Int                    @default(1)
+  amount           Int
+  currency         String                 @default("INR")
+  total_count      Int                    @default(12)
+  razorpay_plan_id String?                @unique
+  active           Boolean                @default(true)
+  created_at       DateTime               @default(now())
+  updated_at       DateTime               @default(now()) @updatedAt
+  subscriptions    doctor_subscriptions[]
+}
+
+model doctor_subscriptions {
+  id                       Int                @id @default(autoincrement())
+  doctor_id                Int
+  doctor                   Doctor             @relation(fields: [doctor_id], references: [id], onDelete: Cascade)
+  plan_code                String
+  plan                     subscription_plans @relation(fields: [plan_code], references: [code])
+  razorpay_subscription_id String             @unique
+  razorpay_plan_id         String
+  razorpay_customer_id     String?
+  status                   String             @default("created")
+  short_url                String?
+  total_count              Int
+  paid_count               Int                @default(0)
+  remaining_count          Int?
+  current_start            DateTime?
+  current_end              DateTime?
+  charge_at                DateTime?
+  ended_at                 DateTime?
+  cancel_at_cycle_end      Boolean            @default(false)
+  notes                    Json               @default("{}")
+  raw_payload              Json               @default("{}")
+  created_at               DateTime           @default(now())
+  updated_at               DateTime           @default(now()) @updatedAt
+
+  @@index([doctor_id])
+  @@index([status])
 }
 
 model whatsapp_conversations {

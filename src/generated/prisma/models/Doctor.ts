@@ -45,6 +45,9 @@ export type DoctorMinAggregateOutputType = {
   specialty: string | null
   verified: boolean | null
   count: number | null
+  subscription_status: string | null
+  subscription_plan: string | null
+  subscription_expires_at: Date | null
 }
 
 export type DoctorMaxAggregateOutputType = {
@@ -56,6 +59,9 @@ export type DoctorMaxAggregateOutputType = {
   specialty: string | null
   verified: boolean | null
   count: number | null
+  subscription_status: string | null
+  subscription_plan: string | null
+  subscription_expires_at: Date | null
 }
 
 export type DoctorCountAggregateOutputType = {
@@ -71,6 +77,9 @@ export type DoctorCountAggregateOutputType = {
   leave_dates: number
   verified: number
   count: number
+  subscription_status: number
+  subscription_plan: number
+  subscription_expires_at: number
   _all: number
 }
 
@@ -94,6 +103,9 @@ export type DoctorMinAggregateInputType = {
   specialty?: true
   verified?: true
   count?: true
+  subscription_status?: true
+  subscription_plan?: true
+  subscription_expires_at?: true
 }
 
 export type DoctorMaxAggregateInputType = {
@@ -105,6 +117,9 @@ export type DoctorMaxAggregateInputType = {
   specialty?: true
   verified?: true
   count?: true
+  subscription_status?: true
+  subscription_plan?: true
+  subscription_expires_at?: true
 }
 
 export type DoctorCountAggregateInputType = {
@@ -120,6 +135,9 @@ export type DoctorCountAggregateInputType = {
   leave_dates?: true
   verified?: true
   count?: true
+  subscription_status?: true
+  subscription_plan?: true
+  subscription_expires_at?: true
   _all?: true
 }
 
@@ -222,6 +240,9 @@ export type DoctorGroupByOutputType = {
   leave_dates: runtime.JsonValue
   verified: boolean
   count: number
+  subscription_status: string
+  subscription_plan: string | null
+  subscription_expires_at: Date | null
   _count: DoctorCountAggregateOutputType | null
   _avg: DoctorAvgAggregateOutputType | null
   _sum: DoctorSumAggregateOutputType | null
@@ -260,6 +281,11 @@ export type DoctorWhereInput = {
   leave_dates?: Prisma.JsonFilter<"Doctor">
   verified?: Prisma.BoolFilter<"Doctor"> | boolean
   count?: Prisma.IntFilter<"Doctor"> | number
+  subscription_status?: Prisma.StringFilter<"Doctor"> | string
+  subscription_plan?: Prisma.StringNullableFilter<"Doctor"> | string | null
+  subscription_expires_at?: Prisma.DateTimeNullableFilter<"Doctor"> | Date | string | null
+  subscriptions?: Prisma.Doctor_subscriptionsListRelationFilter
+  payments?: Prisma.PaymentsListRelationFilter
 }
 
 export type DoctorOrderByWithRelationInput = {
@@ -275,6 +301,11 @@ export type DoctorOrderByWithRelationInput = {
   leave_dates?: Prisma.SortOrder
   verified?: Prisma.SortOrder
   count?: Prisma.SortOrder
+  subscription_status?: Prisma.SortOrder
+  subscription_plan?: Prisma.SortOrderInput | Prisma.SortOrder
+  subscription_expires_at?: Prisma.SortOrderInput | Prisma.SortOrder
+  subscriptions?: Prisma.doctor_subscriptionsOrderByRelationAggregateInput
+  payments?: Prisma.paymentsOrderByRelationAggregateInput
 }
 
 export type DoctorWhereUniqueInput = Prisma.AtLeast<{
@@ -293,6 +324,11 @@ export type DoctorWhereUniqueInput = Prisma.AtLeast<{
   leave_dates?: Prisma.JsonFilter<"Doctor">
   verified?: Prisma.BoolFilter<"Doctor"> | boolean
   count?: Prisma.IntFilter<"Doctor"> | number
+  subscription_status?: Prisma.StringFilter<"Doctor"> | string
+  subscription_plan?: Prisma.StringNullableFilter<"Doctor"> | string | null
+  subscription_expires_at?: Prisma.DateTimeNullableFilter<"Doctor"> | Date | string | null
+  subscriptions?: Prisma.Doctor_subscriptionsListRelationFilter
+  payments?: Prisma.PaymentsListRelationFilter
 }, "id" | "email" | "phone_number">
 
 export type DoctorOrderByWithAggregationInput = {
@@ -308,6 +344,9 @@ export type DoctorOrderByWithAggregationInput = {
   leave_dates?: Prisma.SortOrder
   verified?: Prisma.SortOrder
   count?: Prisma.SortOrder
+  subscription_status?: Prisma.SortOrder
+  subscription_plan?: Prisma.SortOrderInput | Prisma.SortOrder
+  subscription_expires_at?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.DoctorCountOrderByAggregateInput
   _avg?: Prisma.DoctorAvgOrderByAggregateInput
   _max?: Prisma.DoctorMaxOrderByAggregateInput
@@ -331,6 +370,9 @@ export type DoctorScalarWhereWithAggregatesInput = {
   leave_dates?: Prisma.JsonWithAggregatesFilter<"Doctor">
   verified?: Prisma.BoolWithAggregatesFilter<"Doctor"> | boolean
   count?: Prisma.IntWithAggregatesFilter<"Doctor"> | number
+  subscription_status?: Prisma.StringWithAggregatesFilter<"Doctor"> | string
+  subscription_plan?: Prisma.StringNullableWithAggregatesFilter<"Doctor"> | string | null
+  subscription_expires_at?: Prisma.DateTimeNullableWithAggregatesFilter<"Doctor"> | Date | string | null
 }
 
 export type DoctorCreateInput = {
@@ -345,6 +387,11 @@ export type DoctorCreateInput = {
   leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   verified?: boolean
   count?: number
+  subscription_status?: string
+  subscription_plan?: string | null
+  subscription_expires_at?: Date | string | null
+  subscriptions?: Prisma.doctor_subscriptionsCreateNestedManyWithoutDoctorInput
+  payments?: Prisma.paymentsCreateNestedManyWithoutDoctorInput
 }
 
 export type DoctorUncheckedCreateInput = {
@@ -360,6 +407,11 @@ export type DoctorUncheckedCreateInput = {
   leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   verified?: boolean
   count?: number
+  subscription_status?: string
+  subscription_plan?: string | null
+  subscription_expires_at?: Date | string | null
+  subscriptions?: Prisma.doctor_subscriptionsUncheckedCreateNestedManyWithoutDoctorInput
+  payments?: Prisma.paymentsUncheckedCreateNestedManyWithoutDoctorInput
 }
 
 export type DoctorUpdateInput = {
@@ -374,6 +426,11 @@ export type DoctorUpdateInput = {
   leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   verified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   count?: Prisma.IntFieldUpdateOperationsInput | number
+  subscription_status?: Prisma.StringFieldUpdateOperationsInput | string
+  subscription_plan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subscription_expires_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  subscriptions?: Prisma.doctor_subscriptionsUpdateManyWithoutDoctorNestedInput
+  payments?: Prisma.paymentsUpdateManyWithoutDoctorNestedInput
 }
 
 export type DoctorUncheckedUpdateInput = {
@@ -389,6 +446,11 @@ export type DoctorUncheckedUpdateInput = {
   leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   verified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   count?: Prisma.IntFieldUpdateOperationsInput | number
+  subscription_status?: Prisma.StringFieldUpdateOperationsInput | string
+  subscription_plan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subscription_expires_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  subscriptions?: Prisma.doctor_subscriptionsUncheckedUpdateManyWithoutDoctorNestedInput
+  payments?: Prisma.paymentsUncheckedUpdateManyWithoutDoctorNestedInput
 }
 
 export type DoctorCreateManyInput = {
@@ -404,6 +466,9 @@ export type DoctorCreateManyInput = {
   leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   verified?: boolean
   count?: number
+  subscription_status?: string
+  subscription_plan?: string | null
+  subscription_expires_at?: Date | string | null
 }
 
 export type DoctorUpdateManyMutationInput = {
@@ -418,6 +483,9 @@ export type DoctorUpdateManyMutationInput = {
   leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   verified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   count?: Prisma.IntFieldUpdateOperationsInput | number
+  subscription_status?: Prisma.StringFieldUpdateOperationsInput | string
+  subscription_plan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subscription_expires_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type DoctorUncheckedUpdateManyInput = {
@@ -433,6 +501,9 @@ export type DoctorUncheckedUpdateManyInput = {
   leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   verified?: Prisma.BoolFieldUpdateOperationsInput | boolean
   count?: Prisma.IntFieldUpdateOperationsInput | number
+  subscription_status?: Prisma.StringFieldUpdateOperationsInput | string
+  subscription_plan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subscription_expires_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type DoctorCountOrderByAggregateInput = {
@@ -448,6 +519,9 @@ export type DoctorCountOrderByAggregateInput = {
   leave_dates?: Prisma.SortOrder
   verified?: Prisma.SortOrder
   count?: Prisma.SortOrder
+  subscription_status?: Prisma.SortOrder
+  subscription_plan?: Prisma.SortOrder
+  subscription_expires_at?: Prisma.SortOrder
 }
 
 export type DoctorAvgOrderByAggregateInput = {
@@ -464,6 +538,9 @@ export type DoctorMaxOrderByAggregateInput = {
   specialty?: Prisma.SortOrder
   verified?: Prisma.SortOrder
   count?: Prisma.SortOrder
+  subscription_status?: Prisma.SortOrder
+  subscription_plan?: Prisma.SortOrder
+  subscription_expires_at?: Prisma.SortOrder
 }
 
 export type DoctorMinOrderByAggregateInput = {
@@ -475,11 +552,24 @@ export type DoctorMinOrderByAggregateInput = {
   specialty?: Prisma.SortOrder
   verified?: Prisma.SortOrder
   count?: Prisma.SortOrder
+  subscription_status?: Prisma.SortOrder
+  subscription_plan?: Prisma.SortOrder
+  subscription_expires_at?: Prisma.SortOrder
 }
 
 export type DoctorSumOrderByAggregateInput = {
   id?: Prisma.SortOrder
   count?: Prisma.SortOrder
+}
+
+export type DoctorNullableScalarRelationFilter = {
+  is?: Prisma.DoctorWhereInput | null
+  isNot?: Prisma.DoctorWhereInput | null
+}
+
+export type DoctorScalarRelationFilter = {
+  is?: Prisma.DoctorWhereInput
+  isNot?: Prisma.DoctorWhereInput
 }
 
 export type StringFieldUpdateOperationsInput = {
@@ -498,6 +588,262 @@ export type IntFieldUpdateOperationsInput = {
   divide?: number
 }
 
+export type NullableStringFieldUpdateOperationsInput = {
+  set?: string | null
+}
+
+export type NullableDateTimeFieldUpdateOperationsInput = {
+  set?: Date | string | null
+}
+
+export type DoctorCreateNestedOneWithoutPaymentsInput = {
+  create?: Prisma.XOR<Prisma.DoctorCreateWithoutPaymentsInput, Prisma.DoctorUncheckedCreateWithoutPaymentsInput>
+  connectOrCreate?: Prisma.DoctorCreateOrConnectWithoutPaymentsInput
+  connect?: Prisma.DoctorWhereUniqueInput
+}
+
+export type DoctorUpdateOneWithoutPaymentsNestedInput = {
+  create?: Prisma.XOR<Prisma.DoctorCreateWithoutPaymentsInput, Prisma.DoctorUncheckedCreateWithoutPaymentsInput>
+  connectOrCreate?: Prisma.DoctorCreateOrConnectWithoutPaymentsInput
+  upsert?: Prisma.DoctorUpsertWithoutPaymentsInput
+  disconnect?: Prisma.DoctorWhereInput | boolean
+  delete?: Prisma.DoctorWhereInput | boolean
+  connect?: Prisma.DoctorWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.DoctorUpdateToOneWithWhereWithoutPaymentsInput, Prisma.DoctorUpdateWithoutPaymentsInput>, Prisma.DoctorUncheckedUpdateWithoutPaymentsInput>
+}
+
+export type DoctorCreateNestedOneWithoutSubscriptionsInput = {
+  create?: Prisma.XOR<Prisma.DoctorCreateWithoutSubscriptionsInput, Prisma.DoctorUncheckedCreateWithoutSubscriptionsInput>
+  connectOrCreate?: Prisma.DoctorCreateOrConnectWithoutSubscriptionsInput
+  connect?: Prisma.DoctorWhereUniqueInput
+}
+
+export type DoctorUpdateOneRequiredWithoutSubscriptionsNestedInput = {
+  create?: Prisma.XOR<Prisma.DoctorCreateWithoutSubscriptionsInput, Prisma.DoctorUncheckedCreateWithoutSubscriptionsInput>
+  connectOrCreate?: Prisma.DoctorCreateOrConnectWithoutSubscriptionsInput
+  upsert?: Prisma.DoctorUpsertWithoutSubscriptionsInput
+  connect?: Prisma.DoctorWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.DoctorUpdateToOneWithWhereWithoutSubscriptionsInput, Prisma.DoctorUpdateWithoutSubscriptionsInput>, Prisma.DoctorUncheckedUpdateWithoutSubscriptionsInput>
+}
+
+export type DoctorCreateWithoutPaymentsInput = {
+  name: string
+  password: string
+  email: string
+  phone_number: string
+  medical_qualifications: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  specialty?: string
+  available_days: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  consultation_time: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  verified?: boolean
+  count?: number
+  subscription_status?: string
+  subscription_plan?: string | null
+  subscription_expires_at?: Date | string | null
+  subscriptions?: Prisma.doctor_subscriptionsCreateNestedManyWithoutDoctorInput
+}
+
+export type DoctorUncheckedCreateWithoutPaymentsInput = {
+  id?: number
+  name: string
+  password: string
+  email: string
+  phone_number: string
+  medical_qualifications: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  specialty?: string
+  available_days: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  consultation_time: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  verified?: boolean
+  count?: number
+  subscription_status?: string
+  subscription_plan?: string | null
+  subscription_expires_at?: Date | string | null
+  subscriptions?: Prisma.doctor_subscriptionsUncheckedCreateNestedManyWithoutDoctorInput
+}
+
+export type DoctorCreateOrConnectWithoutPaymentsInput = {
+  where: Prisma.DoctorWhereUniqueInput
+  create: Prisma.XOR<Prisma.DoctorCreateWithoutPaymentsInput, Prisma.DoctorUncheckedCreateWithoutPaymentsInput>
+}
+
+export type DoctorUpsertWithoutPaymentsInput = {
+  update: Prisma.XOR<Prisma.DoctorUpdateWithoutPaymentsInput, Prisma.DoctorUncheckedUpdateWithoutPaymentsInput>
+  create: Prisma.XOR<Prisma.DoctorCreateWithoutPaymentsInput, Prisma.DoctorUncheckedCreateWithoutPaymentsInput>
+  where?: Prisma.DoctorWhereInput
+}
+
+export type DoctorUpdateToOneWithWhereWithoutPaymentsInput = {
+  where?: Prisma.DoctorWhereInput
+  data: Prisma.XOR<Prisma.DoctorUpdateWithoutPaymentsInput, Prisma.DoctorUncheckedUpdateWithoutPaymentsInput>
+}
+
+export type DoctorUpdateWithoutPaymentsInput = {
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  password?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  phone_number?: Prisma.StringFieldUpdateOperationsInput | string
+  medical_qualifications?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  specialty?: Prisma.StringFieldUpdateOperationsInput | string
+  available_days?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  consultation_time?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  verified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  count?: Prisma.IntFieldUpdateOperationsInput | number
+  subscription_status?: Prisma.StringFieldUpdateOperationsInput | string
+  subscription_plan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subscription_expires_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  subscriptions?: Prisma.doctor_subscriptionsUpdateManyWithoutDoctorNestedInput
+}
+
+export type DoctorUncheckedUpdateWithoutPaymentsInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  password?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  phone_number?: Prisma.StringFieldUpdateOperationsInput | string
+  medical_qualifications?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  specialty?: Prisma.StringFieldUpdateOperationsInput | string
+  available_days?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  consultation_time?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  verified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  count?: Prisma.IntFieldUpdateOperationsInput | number
+  subscription_status?: Prisma.StringFieldUpdateOperationsInput | string
+  subscription_plan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subscription_expires_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  subscriptions?: Prisma.doctor_subscriptionsUncheckedUpdateManyWithoutDoctorNestedInput
+}
+
+export type DoctorCreateWithoutSubscriptionsInput = {
+  name: string
+  password: string
+  email: string
+  phone_number: string
+  medical_qualifications: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  specialty?: string
+  available_days: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  consultation_time: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  verified?: boolean
+  count?: number
+  subscription_status?: string
+  subscription_plan?: string | null
+  subscription_expires_at?: Date | string | null
+  payments?: Prisma.paymentsCreateNestedManyWithoutDoctorInput
+}
+
+export type DoctorUncheckedCreateWithoutSubscriptionsInput = {
+  id?: number
+  name: string
+  password: string
+  email: string
+  phone_number: string
+  medical_qualifications: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  specialty?: string
+  available_days: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  consultation_time: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  verified?: boolean
+  count?: number
+  subscription_status?: string
+  subscription_plan?: string | null
+  subscription_expires_at?: Date | string | null
+  payments?: Prisma.paymentsUncheckedCreateNestedManyWithoutDoctorInput
+}
+
+export type DoctorCreateOrConnectWithoutSubscriptionsInput = {
+  where: Prisma.DoctorWhereUniqueInput
+  create: Prisma.XOR<Prisma.DoctorCreateWithoutSubscriptionsInput, Prisma.DoctorUncheckedCreateWithoutSubscriptionsInput>
+}
+
+export type DoctorUpsertWithoutSubscriptionsInput = {
+  update: Prisma.XOR<Prisma.DoctorUpdateWithoutSubscriptionsInput, Prisma.DoctorUncheckedUpdateWithoutSubscriptionsInput>
+  create: Prisma.XOR<Prisma.DoctorCreateWithoutSubscriptionsInput, Prisma.DoctorUncheckedCreateWithoutSubscriptionsInput>
+  where?: Prisma.DoctorWhereInput
+}
+
+export type DoctorUpdateToOneWithWhereWithoutSubscriptionsInput = {
+  where?: Prisma.DoctorWhereInput
+  data: Prisma.XOR<Prisma.DoctorUpdateWithoutSubscriptionsInput, Prisma.DoctorUncheckedUpdateWithoutSubscriptionsInput>
+}
+
+export type DoctorUpdateWithoutSubscriptionsInput = {
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  password?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  phone_number?: Prisma.StringFieldUpdateOperationsInput | string
+  medical_qualifications?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  specialty?: Prisma.StringFieldUpdateOperationsInput | string
+  available_days?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  consultation_time?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  verified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  count?: Prisma.IntFieldUpdateOperationsInput | number
+  subscription_status?: Prisma.StringFieldUpdateOperationsInput | string
+  subscription_plan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subscription_expires_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  payments?: Prisma.paymentsUpdateManyWithoutDoctorNestedInput
+}
+
+export type DoctorUncheckedUpdateWithoutSubscriptionsInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  password?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  phone_number?: Prisma.StringFieldUpdateOperationsInput | string
+  medical_qualifications?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  specialty?: Prisma.StringFieldUpdateOperationsInput | string
+  available_days?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  consultation_time?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  leave_dates?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  verified?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  count?: Prisma.IntFieldUpdateOperationsInput | number
+  subscription_status?: Prisma.StringFieldUpdateOperationsInput | string
+  subscription_plan?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  subscription_expires_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  payments?: Prisma.paymentsUncheckedUpdateManyWithoutDoctorNestedInput
+}
+
+
+/**
+ * Count Type DoctorCountOutputType
+ */
+
+export type DoctorCountOutputType = {
+  subscriptions: number
+  payments: number
+}
+
+export type DoctorCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  subscriptions?: boolean | DoctorCountOutputTypeCountSubscriptionsArgs
+  payments?: boolean | DoctorCountOutputTypeCountPaymentsArgs
+}
+
+/**
+ * DoctorCountOutputType without action
+ */
+export type DoctorCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the DoctorCountOutputType
+   */
+  select?: Prisma.DoctorCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * DoctorCountOutputType without action
+ */
+export type DoctorCountOutputTypeCountSubscriptionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.doctor_subscriptionsWhereInput
+}
+
+/**
+ * DoctorCountOutputType without action
+ */
+export type DoctorCountOutputTypeCountPaymentsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.paymentsWhereInput
+}
 
 
 export type DoctorSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -513,6 +859,12 @@ export type DoctorSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs =
   leave_dates?: boolean
   verified?: boolean
   count?: boolean
+  subscription_status?: boolean
+  subscription_plan?: boolean
+  subscription_expires_at?: boolean
+  subscriptions?: boolean | Prisma.Doctor$subscriptionsArgs<ExtArgs>
+  payments?: boolean | Prisma.Doctor$paymentsArgs<ExtArgs>
+  _count?: boolean | Prisma.DoctorCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["doctor"]>
 
 export type DoctorSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -528,6 +880,9 @@ export type DoctorSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extens
   leave_dates?: boolean
   verified?: boolean
   count?: boolean
+  subscription_status?: boolean
+  subscription_plan?: boolean
+  subscription_expires_at?: boolean
 }, ExtArgs["result"]["doctor"]>
 
 export type DoctorSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -543,6 +898,9 @@ export type DoctorSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extens
   leave_dates?: boolean
   verified?: boolean
   count?: boolean
+  subscription_status?: boolean
+  subscription_plan?: boolean
+  subscription_expires_at?: boolean
 }, ExtArgs["result"]["doctor"]>
 
 export type DoctorSelectScalar = {
@@ -558,13 +916,26 @@ export type DoctorSelectScalar = {
   leave_dates?: boolean
   verified?: boolean
   count?: boolean
+  subscription_status?: boolean
+  subscription_plan?: boolean
+  subscription_expires_at?: boolean
 }
 
-export type DoctorOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "password" | "email" | "phone_number" | "medical_qualifications" | "specialty" | "available_days" | "consultation_time" | "leave_dates" | "verified" | "count", ExtArgs["result"]["doctor"]>
+export type DoctorOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "password" | "email" | "phone_number" | "medical_qualifications" | "specialty" | "available_days" | "consultation_time" | "leave_dates" | "verified" | "count" | "subscription_status" | "subscription_plan" | "subscription_expires_at", ExtArgs["result"]["doctor"]>
+export type DoctorInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  subscriptions?: boolean | Prisma.Doctor$subscriptionsArgs<ExtArgs>
+  payments?: boolean | Prisma.Doctor$paymentsArgs<ExtArgs>
+  _count?: boolean | Prisma.DoctorCountOutputTypeDefaultArgs<ExtArgs>
+}
+export type DoctorIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
+export type DoctorIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
 
 export type $DoctorPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "Doctor"
-  objects: {}
+  objects: {
+    subscriptions: Prisma.$doctor_subscriptionsPayload<ExtArgs>[]
+    payments: Prisma.$paymentsPayload<ExtArgs>[]
+  }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
     name: string
@@ -578,6 +949,9 @@ export type $DoctorPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs
     leave_dates: runtime.JsonValue
     verified: boolean
     count: number
+    subscription_status: string
+    subscription_plan: string | null
+    subscription_expires_at: Date | null
   }, ExtArgs["result"]["doctor"]>
   composites: {}
 }
@@ -972,6 +1346,8 @@ readonly fields: DoctorFieldRefs;
  */
 export interface Prisma__DoctorClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  subscriptions<T extends Prisma.Doctor$subscriptionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Doctor$subscriptionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$doctor_subscriptionsPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  payments<T extends Prisma.Doctor$paymentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Doctor$paymentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$paymentsPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1013,6 +1389,9 @@ export interface DoctorFieldRefs {
   readonly leave_dates: Prisma.FieldRef<"Doctor", 'Json'>
   readonly verified: Prisma.FieldRef<"Doctor", 'Boolean'>
   readonly count: Prisma.FieldRef<"Doctor", 'Int'>
+  readonly subscription_status: Prisma.FieldRef<"Doctor", 'String'>
+  readonly subscription_plan: Prisma.FieldRef<"Doctor", 'String'>
+  readonly subscription_expires_at: Prisma.FieldRef<"Doctor", 'DateTime'>
 }
     
 
@@ -1029,6 +1408,10 @@ export type DoctorFindUniqueArgs<ExtArgs extends runtime.Types.Extensions.Intern
    * Omit specific fields from the Doctor
    */
   omit?: Prisma.DoctorOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.DoctorInclude<ExtArgs> | null
   /**
    * Filter, which Doctor to fetch.
    */
@@ -1048,6 +1431,10 @@ export type DoctorFindUniqueOrThrowArgs<ExtArgs extends runtime.Types.Extensions
    */
   omit?: Prisma.DoctorOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.DoctorInclude<ExtArgs> | null
+  /**
    * Filter, which Doctor to fetch.
    */
   where: Prisma.DoctorWhereUniqueInput
@@ -1065,6 +1452,10 @@ export type DoctorFindFirstArgs<ExtArgs extends runtime.Types.Extensions.Interna
    * Omit specific fields from the Doctor
    */
   omit?: Prisma.DoctorOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.DoctorInclude<ExtArgs> | null
   /**
    * Filter, which Doctor to fetch.
    */
@@ -1114,6 +1505,10 @@ export type DoctorFindFirstOrThrowArgs<ExtArgs extends runtime.Types.Extensions.
    */
   omit?: Prisma.DoctorOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.DoctorInclude<ExtArgs> | null
+  /**
    * Filter, which Doctor to fetch.
    */
   where?: Prisma.DoctorWhereInput
@@ -1161,6 +1556,10 @@ export type DoctorFindManyArgs<ExtArgs extends runtime.Types.Extensions.Internal
    * Omit specific fields from the Doctor
    */
   omit?: Prisma.DoctorOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.DoctorInclude<ExtArgs> | null
   /**
    * Filter, which Doctors to fetch.
    */
@@ -1210,6 +1609,10 @@ export type DoctorCreateArgs<ExtArgs extends runtime.Types.Extensions.InternalAr
    */
   omit?: Prisma.DoctorOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.DoctorInclude<ExtArgs> | null
+  /**
    * The data needed to create a Doctor.
    */
   data: Prisma.XOR<Prisma.DoctorCreateInput, Prisma.DoctorUncheckedCreateInput>
@@ -1257,6 +1660,10 @@ export type DoctorUpdateArgs<ExtArgs extends runtime.Types.Extensions.InternalAr
    * Omit specific fields from the Doctor
    */
   omit?: Prisma.DoctorOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.DoctorInclude<ExtArgs> | null
   /**
    * The data needed to update a Doctor.
    */
@@ -1324,6 +1731,10 @@ export type DoctorUpsertArgs<ExtArgs extends runtime.Types.Extensions.InternalAr
    */
   omit?: Prisma.DoctorOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.DoctorInclude<ExtArgs> | null
+  /**
    * The filter to search for the Doctor to update in case it exists.
    */
   where: Prisma.DoctorWhereUniqueInput
@@ -1350,6 +1761,10 @@ export type DoctorDeleteArgs<ExtArgs extends runtime.Types.Extensions.InternalAr
    */
   omit?: Prisma.DoctorOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.DoctorInclude<ExtArgs> | null
+  /**
    * Filter which Doctor to delete.
    */
   where: Prisma.DoctorWhereUniqueInput
@@ -1370,6 +1785,54 @@ export type DoctorDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.Intern
 }
 
 /**
+ * Doctor.subscriptions
+ */
+export type Doctor$subscriptionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the doctor_subscriptions
+   */
+  select?: Prisma.doctor_subscriptionsSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the doctor_subscriptions
+   */
+  omit?: Prisma.doctor_subscriptionsOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.doctor_subscriptionsInclude<ExtArgs> | null
+  where?: Prisma.doctor_subscriptionsWhereInput
+  orderBy?: Prisma.doctor_subscriptionsOrderByWithRelationInput | Prisma.doctor_subscriptionsOrderByWithRelationInput[]
+  cursor?: Prisma.doctor_subscriptionsWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.Doctor_subscriptionsScalarFieldEnum | Prisma.Doctor_subscriptionsScalarFieldEnum[]
+}
+
+/**
+ * Doctor.payments
+ */
+export type Doctor$paymentsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the payments
+   */
+  select?: Prisma.paymentsSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the payments
+   */
+  omit?: Prisma.paymentsOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.paymentsInclude<ExtArgs> | null
+  where?: Prisma.paymentsWhereInput
+  orderBy?: Prisma.paymentsOrderByWithRelationInput | Prisma.paymentsOrderByWithRelationInput[]
+  cursor?: Prisma.paymentsWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.PaymentsScalarFieldEnum | Prisma.PaymentsScalarFieldEnum[]
+}
+
+/**
  * Doctor without action
  */
 export type DoctorDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1381,4 +1844,8 @@ export type DoctorDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalA
    * Omit specific fields from the Doctor
    */
   omit?: Prisma.DoctorOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.DoctorInclude<ExtArgs> | null
 }
