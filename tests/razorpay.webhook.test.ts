@@ -5,6 +5,7 @@ import express from "express";
 import type { PoolClient } from "pg";
 import Razorpay from "razorpay";
 import app from "../src/app.js";
+import { withSchemaRetry } from "../src/config/ensureSchema.js";
 import { pool } from "../src/config/prisma.js";
 import razorpayWebhookRoutes from "../src/routes/razorpay.webhook.js";
 import {
@@ -918,8 +919,45 @@ describe("POST /webhooks/razorpay HTTP endpoint", () => {
       assert.equal(okRes.status, 200);
       assert.equal(db.bookings.get(66)?.payment_status, "authorized");
       assert.equal(db.bookings.get(66)?.status, false);
+
+      const getRes = await fetch(url);
+      assert.equal(getRes.status, 200);
+      const getJson = (await getRes.json()) as { ok: boolean; configured: boolean };
+      assert.equal(getJson.ok, true);
+      assert.equal(getJson.configured, true);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it("bootstraps missing tables on 42P01 and retries automatically via withSchemaRetry", async () => {
+    const ddlQueries: string[] = [];
+    const schemaClient = {
+      async query(text: string) {
+        ddlQueries.push(text);
+        return { rows: [], rowCount: 0 };
+      },
+      release() {},
+    } as unknown as PoolClient;
+
+    mock.method(pool, "connect", async () => schemaClient);
+
+    let attempts = 0;
+    const result = await withSchemaRetry(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        const missingTableError = new Error('relation "razorpay_webhook_events" does not exist') as Error & {
+          code: string;
+        };
+        missingTableError.code = "42P01";
+        throw missingTableError;
+      }
+      return "recovered";
+    });
+
+    assert.equal(result, "recovered");
+    assert.equal(attempts, 2);
+    assert.equal(ddlQueries.some((q) => q.includes('CREATE TABLE IF NOT EXISTS "razorpay_webhook_events"')), true);
+    assert.equal(ddlQueries.some((q) => q.includes('CREATE TABLE IF NOT EXISTS "subscription_plans"')), true);
   });
 });

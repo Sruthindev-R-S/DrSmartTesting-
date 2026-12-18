@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Request, type Response, Router } from "express";
+import { withSchemaRetry } from "../config/ensureSchema.js";
 import {
   parseRazorpayWebhookPayload,
   processRazorpayWebhook,
@@ -34,6 +35,14 @@ router.use((error: unknown, _req: Request, res: Response, next: NextFunction) =>
   next(error);
 });
 
+router.get("/", (_req: Request, res: Response) => {
+  return res.status(200).json({
+    ok: true,
+    configured: Boolean(process.env.RAZORPAY_WEBHOOK_SECRET?.trim()),
+    message: "Razorpay webhook endpoint is active. Send POST requests with X-Razorpay-Signature.",
+  });
+});
+
 router.post("/", async (req: Request, res: Response) => {
   const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
   if (!webhookSecret) {
@@ -54,7 +63,7 @@ router.post("/", async (req: Request, res: Response) => {
   const eventId = req.header("x-razorpay-event-id")?.trim() || null;
 
   try {
-    const result = await processRazorpayWebhook(payload, eventId);
+    const result = await withSchemaRetry(() => processRazorpayWebhook(payload, eventId));
     return res.status(200).json({ ok: true, ...result });
   } catch (error) {
     console.error("Razorpay webhook processing failed:", error);

@@ -1,5 +1,6 @@
 import "dotenv/config";
 import app from "./app.js";
+import { ensureRazorpaySchema } from "./config/ensureSchema.js";
 import registerRoutes from "./routes/dr.register.js";
 import emailVerificationRoutes from "./routes/dr.emailverification.js";
 import drLoginRoutes from "./routes/dr.login.js";
@@ -41,5 +42,8 @@ app.use("/", whatsappSendRoutes);
 
 app.listen(PORT, () => {
   startWhatsAppSessionTimeoutWatcher();
+  void ensureRazorpaySchema().catch((error: unknown) => {
+    console.error("Failed to initialize Razorpay database schema:", error);
+  });
   console.log(`Server running on port ${PORT}`);
 });
