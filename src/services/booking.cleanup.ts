@@ -46,10 +46,11 @@ export function isValidIsoDate(value: string): boolean {
   }
 }
 
-export function localDateAndMinutes(now: Date, timeZone: string): { date: string; minutes: number } {
-  if (Number.isNaN(now.getTime())) throw new Error("Invalid current time");
+let cachedClock: { timeZone: string; formatter: Intl.DateTimeFormat } | undefined;
 
-  const parts = new Intl.DateTimeFormat("en-CA", {
+function clinicClock(timeZone: string): Intl.DateTimeFormat {
+  if (cachedClock?.timeZone === timeZone) return cachedClock.formatter;
+  const formatter = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -57,7 +58,15 @@ export function localDateAndMinutes(now: Date, timeZone: string): { date: string
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(now);
+  });
+  cachedClock = { timeZone, formatter };
+  return formatter;
+}
+
+export function localDateAndMinutes(now: Date, timeZone: string): { date: string; minutes: number } {
+  if (Number.isNaN(now.getTime())) throw new Error("Invalid current time");
+
+  const parts = clinicClock(timeZone).formatToParts(now);
   const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
   return {
     date: `${values.year}-${values.month}-${values.day}`,
@@ -146,19 +155,6 @@ export async function cleanupCompletedBookingSlot(
   }
 }
 
-function isExpiredIsoBookingDate(
-  bookingDate: string,
-  now: Date,
-  timeZone: string,
-): boolean {
-  try {
-    return isBookingDateOver(bookingDate, now, timeZone);
-  } catch (error) {
-    if (error instanceof BookingValidationError) return false;
-    throw error;
-  }
-}
-
 async function deleteExpiredSlotBatch(
   client: PoolClient,
   batch: ExpiredBookingSlotRow[],
@@ -200,7 +196,8 @@ export async function deleteExpiredBookings(
   now = new Date(),
   timeZone = process.env.BOOKING_TIME_ZONE || DEFAULT_BOOKING_TIME_ZONE,
 ): Promise<number> {
-  const { date: currentDate } = localDateAndMinutes(now, timeZone);
+  const { date: currentDate, minutes } = localDateAndMinutes(now, timeZone);
+  const yesterday = new Date(Date.parse(currentDate) - 86_400_000).toISOString().slice(0, 10);
   const client = await pool.connect();
 
   try {
@@ -213,9 +210,13 @@ export async function deleteExpiredBookings(
       [currentDate],
     );
 
-    const expiredSlots = candidates.rows.filter((row) =>
-      isExpiredIsoBookingDate(row.booking_date, now, timeZone),
-    );
+    const expiredSlots = candidates.rows.filter(({ booking_date, booking_time }) => {
+      if (booking_date >= currentDate || !isValidIsoDate(booking_date)) return false;
+      // Legacy 30-minute appointments can continue into the next calendar day.
+      if (booking_date !== yesterday || minutes >= BOOKING_SLOT_DURATION_MINUTES) return true;
+      const range = parseBookingTimeRange(booking_time, BOOKING_SLOT_DURATION_MINUTES);
+      return !range || range.endMinutes <= 24 * 60 + minutes;
+    });
     if (!expiredSlots.length) return 0;
 
     let deletedCount = 0;

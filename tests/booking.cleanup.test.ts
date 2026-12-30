@@ -117,6 +117,19 @@ describe("deleteExpiredBookings", () => {
     assert.equal(fake.isReleased(), true);
   });
 
+  it("keeps a legacy 30-minute appointment still running after midnight", async () => {
+    const fake = createFakeClient((text) => {
+      if (text.includes('SELECT DISTINCT "doctor_id"')) {
+        return { rows: [{ doctor_id: "1", booking_date: "2026-12-14", booking_time: "11:50 PM" }] };
+      }
+      throw new Error("Unexpected write before slot end");
+    });
+    mock.method(pool, "connect", async () => fake.client);
+    const now = new Date("2026-12-14T18:35:00Z"); // 00:05 in Kolkata
+    assert.equal(await deleteExpiredBookings(now, "Asia/Kolkata"), 0);
+    assert.equal(fake.queries.length, 1);
+  });
+
   it("skips invalid calendar dates and deletes valid expired booking slots with advisory locks", async () => {
     const fake = createFakeClient((text) => {
       if (text.includes('SELECT DISTINCT "doctor_id"')) {

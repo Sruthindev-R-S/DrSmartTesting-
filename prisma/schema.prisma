@@ -59,6 +59,10 @@ model bookings {
   razorpay_order_id   String?    @unique
   razorpay_payment_id String?
   payments            payments[]
+
+  @@index([doctor_id, booking_date, booking_time, token_number], map: "bookings_slot_token_idx")
+  @@index([patient_phone, id])
+  @@index([booking_date])
 }
 
 model payments {
