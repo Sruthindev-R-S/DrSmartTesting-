@@ -24,7 +24,7 @@ router.post("/session-end", async (req: Request, res: Response) => {
         try {
             await client.query("BEGIN");
             const doctor = await client.query<{ id: number }>(
-                'SELECT "id" FROM "Doctor" WHERE "phone_number" = $1',
+                'SELECT "id" FROM "Doctor" WHERE "status" = true AND "phone_number" = $1',
                 [normalizedDoctorPhone],
             );
             if (!doctor.rows[0]) {

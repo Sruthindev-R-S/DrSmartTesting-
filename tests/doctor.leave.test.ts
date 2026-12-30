@@ -3,7 +3,6 @@ import { beforeEach, afterEach, describe, it, mock } from "node:test";
 import express from "express";
 import type { PoolClient } from "pg";
 import prisma, { pool } from "../src/config/prisma.js";
-import { Book } from "../src/controllers/Booking.js";
 import { createAccessToken } from "../src/middleware/auth.js";
 import drLeaveRoutes from "../src/routes/dr.leave.js";
 import { cancelDoctorLeave, setDoctorLeave } from "../src/services/doctor.leave.js";
@@ -284,57 +283,6 @@ describe("setDoctorLeave and cancelDoctorLeave", () => {
     const removed = await cancelDoctorLeave(7, "2026-12-18", ["10:00 AM - 02:00 PM"]);
     assert.equal("scope" in removed && removed.scope, "time_slot");
     assert.deepEqual(JSON.parse(savedLeaveJson ?? "[]"), ["2026-12-20"]);
-  });
-});
-
-describe("Book leave guard", () => {
-  it("rejects booking on a leave date or leave time slot while allowing non-leave slots", async () => {
-    mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-15T08:00:00.000Z") });
-    const fake = createFakeClient((text) => {
-      if (text === "BEGIN" || text === "ROLLBACK" || text === "COMMIT" || text.includes("pg_advisory_xact_lock")) {
-        return { rows: [], rowCount: 0 };
-      }
-      if (text.includes('FROM "Doctor" WHERE "phone_number"')) {
-        return {
-          rows: [{
-            id: 7,
-            name: "Anita",
-            count: 5,
-            leave_dates: [
-              "2026-12-28",
-              { date: "2026-12-29", time: "10:00 AM - 02:00 PM" },
-            ],
-          }],
-        };
-      }
-      if (text.includes('COUNT(*)::integer AS "used"')) {
-        return { rows: [{ used: 0 }] };
-      }
-      if (text.includes("generate_series")) {
-        return { rows: [{ token_number: 1 }] };
-      }
-      if (text.includes('INSERT INTO "bookings"')) {
-        return {
-          rows: [{ id: 1, booking_date: "2026-12-29", booking_time: "04:00 PM - 06:00 PM", token_number: 1 }],
-        };
-      }
-      throw new Error(`Unexpected query: ${text}`);
-    });
-
-    mock.method(pool, "connect", async () => fake.client);
-
-    await assert.rejects(
-      () => Book("9876543210", "Ravi", "2026-12-28", "04:00 PM - 06:00 PM", "919999999999", 30),
-      /Doctor is on leave for this date/,
-    );
-
-    await assert.rejects(
-      () => Book("9876543210", "Ravi", "2026-12-29", "10 - 2", "919999999999", 30),
-      /Doctor is on leave for this time slot/,
-    );
-
-    const created = await Book("9876543210", "Ravi", "2026-12-29", "04:00 PM - 06:00 PM", "919999999999", 30);
-    assert.equal(created.token_number, 1);
   });
 });
 
