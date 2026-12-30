@@ -50,6 +50,7 @@ router.post("/login", async (req: Request, res: Response) => {
                 phone_number: true,
                 password: true,
                 verified: true,
+                status: true,
             },
         });
         recordStep(currentStep);
@@ -69,6 +70,9 @@ router.post("/login", async (req: Request, res: Response) => {
         }
 
         setTimingHeader();
+        if (!doctor.status) {
+            return res.status(403).json({ message: "Awaiting administrator approval" });
+        }
         return res.status(200).json({
             message: "Login successful",
             accessToken: createAccessToken(doctor.id, "doctor"),

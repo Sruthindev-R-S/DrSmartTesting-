@@ -97,6 +97,7 @@ router.post("/register", async (req: Request, res: Response) => {
         name,
         email,
         password: hashedPassword,
+        status: false,
         phone_number,
         medical_qualifications: medical_qualifications ?? [],
         available_days,

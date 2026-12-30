@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { afterEach, describe, it, mock } from "node:test";
+import { beforeEach, afterEach, describe, it, mock } from "node:test";
 import express from "express";
 import type { PoolClient } from "pg";
 import Razorpay from "razorpay";
-import { pool } from "../src/config/prisma.js";
+import prisma, { pool } from "../src/config/prisma.js";
 import { razorpayGateway } from "../src/config/razorpay.js";
 import { createAccessToken } from "../src/middleware/auth.js";
 import drSubscriptionRoutes from "../src/routes/dr.subscription.js";
@@ -341,6 +341,10 @@ function createSubscriptionTestDb(initialDoctors: DoctorRow[] = []) {
 }
 
 const originalEnv = { ...process.env };
+
+beforeEach(() => {
+  Object.assign(prisma.doctor, { findUnique: async () => ({ id: 7 }) });
+});
 
 afterEach(() => {
   mock.restoreAll();

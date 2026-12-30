@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it, mock } from "node:test";
+import { beforeEach, afterEach, describe, it, mock } from "node:test";
 import express from "express";
 import type { PoolClient } from "pg";
-import { pool } from "../src/config/prisma.js";
+import prisma, { pool } from "../src/config/prisma.js";
 import { Book } from "../src/controllers/Booking.js";
 import { createAccessToken } from "../src/middleware/auth.js";
 import drLeaveRoutes from "../src/routes/dr.leave.js";
@@ -35,6 +35,10 @@ function createFakeClient(
   } as unknown as PoolClient;
   return { client, queries, isReleased: () => released };
 }
+
+beforeEach(() => {
+  Object.assign(prisma.doctor, { findUnique: async () => ({ id: 7 }) });
+});
 
 afterEach(() => {
   mock.timers.reset();

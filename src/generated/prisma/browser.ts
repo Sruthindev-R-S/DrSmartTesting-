@@ -18,6 +18,11 @@ export { Prisma }
 export * as $Enums from './enums.js'
 export * from './enums.js';
 /**
+ * Model Administrator
+ * 
+ */
+export type Administrator = Prisma.AdministratorModel
+/**
  * Model Doctor
  * 
  */

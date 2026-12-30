@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it, mock } from "node:test";
+import { beforeEach, afterEach, describe, it, mock } from "node:test";
 import express from "express";
 import type { PoolClient } from "pg";
-import { pool } from "../src/config/prisma.js";
+import prisma, { pool } from "../src/config/prisma.js";
 import { createAccessToken } from "../src/middleware/auth.js";
 import drChangePasswordRoutes from "../src/routes/dr.changepassword.js";
 import { hashPassword, verifyPassword } from "../src/utils/argon2.js";
@@ -86,6 +86,10 @@ async function withServer(run: (baseUrl: string) => Promise<void>): Promise<void
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }
+
+beforeEach(() => {
+  Object.assign(prisma.doctor, { findUnique: async () => ({ id: 7 }) });
+});
 
 afterEach(() => {
   mock.restoreAll();

@@ -594,7 +594,7 @@ async function createBooking(
   try {
     await client.query("BEGIN");
     const doctorResult = await client.query<{ count: number; name: string; leave_dates: unknown }>(
-      'SELECT "count", "name", "leave_dates" FROM "Doctor" WHERE "id" = $1 FOR SHARE',
+      'SELECT "count", "name", "leave_dates" FROM "Doctor" WHERE "id" = $1 AND "status" = true FOR SHARE',
       [state.doctorId],
     );
     const doctor = doctorResult.rows[0];
@@ -658,7 +658,7 @@ async function createBooking(
 async function loadDoctorById(doctorId: number): Promise<DoctorScheduleRow | null> {
   const result = await pool.query<DoctorScheduleRow>(
     `SELECT "id", "name", "available_days", "consultation_time", "leave_dates", "count"
-     FROM "Doctor" WHERE "id" = $1 LIMIT 1`,
+     FROM "Doctor" WHERE "id" = $1 AND "status" = true LIMIT 1`,
     [doctorId],
   );
   return result.rows[0] ?? null;
@@ -722,7 +722,7 @@ async function handleDoctorLookup(phoneNumber: string, normalizedText: string): 
   const result = await pool.query<DoctorScheduleRow>(
     `SELECT "id", "name", "available_days", "consultation_time", "leave_dates", "count"
      FROM "Doctor"
-     WHERE regexp_replace("phone_number", '[^0-9]', '', 'g') = ANY($1::text[])
+     WHERE "status" = true AND regexp_replace("phone_number", '[^0-9]', '', 'g') = ANY($1::text[])
      LIMIT 1`,
     [phoneCandidates],
   );

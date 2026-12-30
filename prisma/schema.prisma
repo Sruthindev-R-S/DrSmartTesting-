@@ -7,6 +7,12 @@ datasource db {
   provider = "postgresql"
 }
 
+model Administrator {
+  id       Int    @id @default(autoincrement())
+  email    String @unique
+  password String
+}
+
 model Doctor {
   id                      Int                    @id @default(autoincrement())
   name                    String
@@ -19,6 +25,7 @@ model Doctor {
   consultation_time       Json
   leave_dates             Json                   @default("[]")
   verified                Boolean                @default(false)
+  status                  Boolean                @default(false)
   count                   Int                    @default(0)
   subscription_status     String                 @default("inactive")
   subscription_plan       String?

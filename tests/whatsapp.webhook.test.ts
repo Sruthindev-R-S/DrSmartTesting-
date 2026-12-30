@@ -110,7 +110,7 @@ describe("WhatsApp interactive booking flow", () => {
       if (text.includes('FROM "Doctor"') && text.includes("regexp_replace")) {
         return { rows: [doctor] };
       }
-      if (text.includes('FROM "Doctor" WHERE "id" = $1')) {
+      if (text.includes('FROM "Doctor" WHERE "id" = $1 AND "status" = true')) {
         return { rows: [doctor] };
       }
       if (text.includes('GROUP BY "booking_date", "booking_time"')) {
@@ -124,7 +124,7 @@ describe("WhatsApp interactive booking flow", () => {
         if (text === "BEGIN" || text === "COMMIT" || text.includes("pg_advisory_xact_lock")) {
           return { rows: [], rowCount: 0 };
         }
-        if (text.includes('FROM "Doctor" WHERE "id" = $1 FOR SHARE')) {
+        if (text.includes('FROM "Doctor" WHERE "id" = $1 AND "status" = true FOR SHARE')) {
           return { rows: [doctor] };
         }
         if (text.includes('COUNT(*)::integer AS "used"')) {

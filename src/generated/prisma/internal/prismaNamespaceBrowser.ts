@@ -51,6 +51,7 @@ export const AnyNull = runtime.AnyNull
 
 
 export const ModelName = {
+  Administrator: 'Administrator',
   Doctor: 'Doctor',
   otp: 'otp',
   bookings: 'bookings',
@@ -79,6 +80,15 @@ export const TransactionIsolationLevel = runtime.makeStrictEnum({
 export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof typeof TransactionIsolationLevel]
 
 
+export const AdministratorScalarFieldEnum = {
+  id: 'id',
+  email: 'email',
+  password: 'password'
+} as const
+
+export type AdministratorScalarFieldEnum = (typeof AdministratorScalarFieldEnum)[keyof typeof AdministratorScalarFieldEnum]
+
+
 export const DoctorScalarFieldEnum = {
   id: 'id',
   name: 'name',
@@ -91,6 +101,7 @@ export const DoctorScalarFieldEnum = {
   consultation_time: 'consultation_time',
   leave_dates: 'leave_dates',
   verified: 'verified',
+  status: 'status',
   count: 'count',
   subscription_status: 'subscription_status',
   subscription_plan: 'subscription_plan',

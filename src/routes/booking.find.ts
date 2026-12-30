@@ -6,7 +6,7 @@ const router = Router();
 router.get("/booking", authenticateToken, async (req: Request, res: Response) => {
     try {
         const auth = (req as AuthenticatedRequest).auth;
-        if (!auth) {
+        if (!auth || auth.role === "admin") {
             return res.status(401).json({ message: "Authentication required" });
         }
 

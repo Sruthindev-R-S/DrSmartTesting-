@@ -1,3 +1,4 @@
+import adminRoutes from "./routes/admin.js";
 import "dotenv/config";
 import app from "./app.js";
 import { ensureRazorpaySchema } from "./config/ensureSchema.js";
@@ -23,6 +24,7 @@ import razorpayWebhookRoutes from "./routes/razorpay.webhook.js";
 
 const PORT = process.env.PORT || 3000;
 
+app.use("/admin", adminRoutes);
 app.use("/dr", registerRoutes);
 app.use("/dr", emailVerificationRoutes);
 app.use("/dr", drLoginRoutes);
