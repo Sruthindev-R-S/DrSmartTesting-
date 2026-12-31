@@ -1,3 +1,4 @@
+import { isDayMap, readSchedule, scheduleFields, scheduledTime, validateSchedule } from "../utils/doctor.schedule.js";
 import { Request, Response, Router } from "express";
 import { pool } from "../config/prisma.js";
 import { authenticateToken, requireDoctorId } from "../middleware/auth.js";
@@ -20,6 +21,7 @@ const EDITABLE_FIELDS = new Set([
   "phone_number",
   "medical_qualifications",
   "specialty",
+  "schedule",
   "consultation_time",
   "leave_dates",
   "leave_slots",
@@ -53,10 +55,9 @@ function serializeProfile(doctor: DoctorProfileRow) {
     specialty: doctor.specialty,
     email: doctor.email,
     phone_number: doctor.phone_number,
-    consultation_time: doctor.consultation_time,
+    ...scheduleFields(doctor),
     leave_dates: listDoctorLeaveDates(parsedLeaves),
     leave_slots: listDoctorTimeLeaves(parsedLeaves),
-    available_days: doctor.available_days,
     verified: doctor.verified,
   };
 }
@@ -148,6 +149,14 @@ router.patch("/profile", authenticateToken, async (req: Request, res: Response) 
       addValue("specialty", updates.specialty.trim());
     }
 
+    const schedule = "schedule" in updates ? validateSchedule(updates.schedule) : undefined;
+    const legacyUpdate = "available_days" in updates || "consultation_time" in updates;
+    if (schedule) {
+      if (legacyUpdate) throw new BookingValidationError("Send schedule alone without available_days or consultation_time");
+      addValue("consultation_time", schedule, true);
+      addValue("available_days", Object.keys(schedule), true);
+    }
+
     if ("consultation_time" in updates) {
       const sessions = normalizeStringList(updates.consultation_time, "consultation_time");
       if (!sessions.length || sessions.length > 24 || sessions.some((session) => !parseTimePeriod(session))) {
@@ -165,7 +174,7 @@ router.patch("/profile", authenticateToken, async (req: Request, res: Response) 
       updatedFullLeaveDates = [...new Set(leaveDates)];
     }
 
-    let updatedLeaveSlots: unknown[] | undefined;
+    let updatedLeaveSlots: { date: string; time: string }[] | undefined;
     if ("leave_slots" in updates) {
       if (!Array.isArray(updates.leave_slots)) {
         return res.status(400).json({ message: "leave_slots must be an array of { date, time } objects" });
@@ -194,11 +203,22 @@ router.patch("/profile", authenticateToken, async (req: Request, res: Response) 
       addValue("available_days", [...new Set(availableDays)], true);
     }
 
-    const currentResult = await pool.query<{ email: string; leave_dates: unknown }>(
-      'SELECT "email", "leave_dates" FROM "Doctor" WHERE "id" = $1',
+    const currentResult = await pool.query<Pick<DoctorProfileRow, "email" | "leave_dates" | "available_days" | "consultation_time">>(
+      'SELECT "email", "leave_dates", "available_days", "consultation_time" FROM "Doctor" WHERE "id" = $1',
       [doctorId],
     );
     if (!currentResult.rows[0]) return res.status(404).json({ message: "Doctor not found" });
+
+    const current = currentResult.rows[0];
+    if (legacyUpdate && isDayMap(current.consultation_time)) {
+      throw new BookingValidationError("Update weekday sessions using schedule");
+    }
+    if (updatedLeaveSlots) {
+      const effective = schedule ?? readSchedule({ ...current, ...updates });
+      updatedLeaveSlots = updatedLeaveSlots.map(({ date, time }) => ({
+        date: date.trim(), time: scheduledTime(effective, date.trim(), time),
+      }));
+    }
 
     if (updatedFullLeaveDates !== undefined || updatedLeaveSlots !== undefined) {
       const currentLeaves = parseDoctorLeaves(currentResult.rows[0].leave_dates);

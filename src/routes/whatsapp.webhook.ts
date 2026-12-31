@@ -1,3 +1,4 @@
+import { readSchedule, sessionsForDate, type Schedule } from "../utils/doctor.schedule.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Request, Response, Router } from "express";
 import type { PoolClient } from "pg";
@@ -17,7 +18,6 @@ import { isSlotOnLeave, parseDoctorLeaves } from "../utils/doctor.leave.js";
 import {
   BookingValidationError,
   formatWhatsAppPeriodTitle,
-  parseConsultationTimes,
   parseTimePeriod,
   requireTimePeriod,
 } from "../utils/time.period.js";
@@ -40,8 +40,6 @@ interface BookingState {
   availableTimes?: string[];
   timePageOffset?: number;
   cancelPageOffset?: number;
-  consultationTime?: string;
-  consultationTimes?: string[];
   bookingDate?: string;
   bookingTime?: string;
   patientName?: string;
@@ -96,20 +94,6 @@ function addDaysIso(isoDate: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-function parseAvailableDays(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(String);
-  if (typeof value !== "string") return [];
-
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (Array.isArray(parsed)) return parsed.map(String);
-  } catch {
-    return value.split(",").map((day) => day.trim()).filter(Boolean);
-  }
-
-  return [];
-}
-
 function createTimeSlots(consultationTimes: string[]): string[] {
   const slotsBySpan = new Map<string, { period: string; startMinutes: number; endMinutes: number }>();
   for (const consultationTime of consultationTimes) {
@@ -129,34 +113,23 @@ function createTimeSlots(consultationTimes: string[]): string[] {
 export function getNextWeekCandidateDates(
   days: string[],
   leaveData: unknown = [],
-  consultationTimes: string[] = [],
+  consultationTimes: string[] | Schedule = [],
   now = new Date(),
   timeZone = clinicTimeZone(),
 ): string[] {
-  const dayNumbers = new Set(
-    days
-      .map((day) => day.trim().slice(0, 3).toLowerCase())
-      .map((day) => ({ sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 })[day])
-      .filter((day): day is number => day !== undefined),
-  );
+  const schedule = readSchedule({ available_days: days, consultation_time: consultationTimes });
   const leaves = parseDoctorLeaves(leaveData);
-  const slots = createTimeSlots(consultationTimes);
   const { date: todayIso } = localDateAndMinutes(now, timeZone);
   const dates: string[] = [];
 
   for (let offset = 0; offset <= NEXT_WEEK_LOOKAHEAD_DAYS; offset += 1) {
     const isoDate = addDaysIso(todayIso, offset);
-    const weekday = new Date(`${isoDate}T00:00:00.000Z`).getUTCDay();
-    if (!dayNumbers.has(weekday) || leaves.fullDates.has(isoDate)) continue;
-
-    if (slots.length) {
-      const hasOpenSlot = slots.some(
-        (slot) => !isSlotOnLeave(leaves, isoDate, slot) && !isBookingSlotOver(isoDate, slot, now, timeZone),
-      );
-      if (!hasOpenSlot) continue;
+    if (leaves.fullDates.has(isoDate)) continue;
+    const slots = createTimeSlots(sessionsForDate(schedule, isoDate));
+    if (!slots.length) continue;
+    if (slots.some(slot => !isSlotOnLeave(leaves, isoDate, slot) && !isBookingSlotOver(isoDate, slot, now, timeZone))) {
+      dates.push(isoDate);
     }
-
-    dates.push(isoDate);
   }
 
   return dates;
@@ -194,8 +167,7 @@ async function getOpenSlotsByDate(
   const openByDate = new Map<string, SlotRemaining[]>();
   if (!dates.length) return openByDate;
 
-  const consultationSlots = createTimeSlots(parseConsultationTimes(doctor.consultation_time));
-  if (!consultationSlots.length) return openByDate;
+  const schedule = readSchedule(doctor);
 
   const leaves = parseDoctorLeaves(doctor.leave_dates);
   const capacity = Math.min(doctor.count, MAX_BOOKING_CAPACITY);
@@ -214,7 +186,7 @@ async function getOpenSlotsByDate(
 
   for (const date of dates) {
     const openSlots: SlotRemaining[] = [];
-    for (const slot of consultationSlots) {
+    for (const slot of createTimeSlots(sessionsForDate(schedule, date))) {
       if (isSlotOnLeave(leaves, date, slot) || isBookingSlotOver(date, slot, now, timeZone)) {
         continue;
       }
@@ -593,14 +565,17 @@ async function createBooking(
   const client: PoolClient = await pool.connect();
   try {
     await client.query("BEGIN");
-    const doctorResult = await client.query<{ count: number; name: string; leave_dates: unknown }>(
-      'SELECT "count", "name", "leave_dates" FROM "Doctor" WHERE "id" = $1 AND "status" = true FOR SHARE',
+    const doctorResult = await client.query<DoctorScheduleRow>(
+      'SELECT "id", "count", "name", "leave_dates", "available_days", "consultation_time" FROM "Doctor" WHERE "id" = $1 AND "status" = true FOR SHARE',
       [state.doctorId],
     );
     const doctor = doctorResult.rows[0];
     if (!doctor) throw new Error("DOCTOR_NOT_FOUND");
 
     const leaves = parseDoctorLeaves(doctor.leave_dates);
+    if (!createTimeSlots(sessionsForDate(readSchedule(doctor), state.bookingDate)).includes(bookingTime)) {
+      throw new Error("SCHEDULE_CHANGED");
+    }
     if (isSlotOnLeave(leaves, state.bookingDate, bookingTime)) {
       throw new Error("SLOT_ON_LEAVE");
     }
@@ -669,12 +644,8 @@ async function showDoctorDates(
   doctor: DoctorScheduleRow,
   notice?: string,
 ): Promise<boolean> {
-  const consultationTimes = parseConsultationTimes(doctor.consultation_time);
-  const candidateDates = getNextWeekCandidateDates(
-    parseAvailableDays(doctor.available_days),
-    doctor.leave_dates,
-    consultationTimes,
-  );
+  const schedule = readSchedule(doctor);
+  const candidateDates = getNextWeekCandidateDates(Object.keys(schedule), doctor.leave_dates, schedule);
   const openByDate = await getOpenSlotsByDate(doctor, candidateDates);
   const availableDates = candidateDates.filter((date) => (openByDate.get(date)?.length ?? 0) > 0);
 
@@ -697,8 +668,6 @@ async function showDoctorDates(
     doctorId: doctor.id,
     doctorName: doctor.name,
     availableDates,
-    consultationTime: consultationTimes.join(", "),
-    consultationTimes,
   };
   await saveConversation(phoneNumber, "date", nextState);
   await sendDateOptions(phoneNumber, doctor.name, availableDates, slotCounts, notice);
@@ -769,7 +738,6 @@ async function showTimesForSelectedDate(
   const nextState: BookingState = {
     ...state,
     doctorName: doctor.name,
-    consultationTimes: parseConsultationTimes(doctor.consultation_time),
     bookingDate: selectedDate,
     availableTimes: openSlots.map((slot) => slot.period),
     timePageOffset: 0,
@@ -821,8 +789,6 @@ async function handleBackCommand(
         doctorId: state.doctorId,
         doctorName: state.doctorName,
         availableDates: state.availableDates,
-        consultationTime: state.consultationTime,
-        consultationTimes: state.consultationTimes,
       };
       await saveConversation(phoneNumber, "date", dateState);
       await sendDateOptions(phoneNumber, state.doctorName, state.availableDates);
@@ -1039,17 +1005,17 @@ export async function processTextMessage(
       await sendMainMenu(phoneNumber, "That selected time is no longer valid.");
       return;
     }
-    if (error instanceof Error && error.message === "SLOT_ON_LEAVE") {
+    if (error instanceof Error && ["SLOT_ON_LEAVE", "SCHEDULE_CHANGED"].includes(error.message)) {
       if (state.bookingDate) {
         await showTimesForSelectedDate(
           phoneNumber,
           state,
           state.bookingDate,
-          "Sorry, the doctor just set leave for that time slot.",
+          "That session is no longer available.",
         );
       } else {
         await saveConversation(phoneNumber, "menu", {});
-        await sendMainMenu(phoneNumber, "That slot is unavailable due to doctor leave.");
+        await sendMainMenu(phoneNumber, "That session is no longer available.");
       }
       return;
     }

@@ -1,3 +1,4 @@
+import { readSchedule, scheduleFields, scheduledTime, sessionsForDate, type Schedule } from "../utils/doctor.schedule.js";
 import type { PoolClient } from "pg";
 import { pool } from "../config/prisma.js";
 import {
@@ -17,7 +18,7 @@ import {
   resolveDoctorLeaveTime,
   serializeDoctorLeaves,
 } from "../utils/doctor.leave.js";
-import { BookingValidationError, parseConsultationTimes } from "../utils/time.period.js";
+import { BookingValidationError } from "../utils/time.period.js";
 
 interface DoctorLeaveRow {
   id: number;
@@ -40,6 +41,7 @@ interface AffectedBookingRow {
 export interface DoctorLeaveSummary {
   leave_dates: string[];
   leave_slots: DoctorTimeLeave[];
+  schedule: Schedule;
   consultation_time: string[];
   available_days: unknown;
 }
@@ -151,8 +153,7 @@ export async function getDoctorLeaveSummary(doctorId: number): Promise<DoctorLea
   return {
     leave_dates: listDoctorLeaveDates(parsed),
     leave_slots: listDoctorTimeLeaves(parsed),
-    consultation_time: parseConsultationTimes(doctor.consultation_time),
-    available_days: doctor.available_days,
+    ...scheduleFields(doctor),
   };
 }
 
@@ -196,7 +197,8 @@ export async function setDoctorLeave(
     }
 
     doctorName = doctor.name;
-    resolvedTimes = (times ?? []).map((time) => resolveDoctorLeaveTime(time, doctor.consultation_time));
+    const schedule = readSchedule(doctor);
+    resolvedTimes = (times ?? []).map((time) => scheduledTime(schedule, date, time));
 
     const currentLeaves = parseDoctorLeaves(doctor.leave_dates);
     serializedResult = applyDoctorLeave(
@@ -260,15 +262,16 @@ export async function cancelDoctorLeave(
       return { notFoundDoctor: true };
     }
 
+    const sessions = sessionsForDate(readSchedule(doctor), date);
     const resolvedTimes = (times ?? []).map((time) =>
-      resolveDoctorLeaveTime(time, doctor.consultation_time),
+      resolveDoctorLeaveTime(time, sessions),
     );
     const currentLeaves = parseDoctorLeaves(doctor.leave_dates);
     const { updated, removed } = removeDoctorLeave(
       currentLeaves,
       date,
       resolvedTimes.length ? resolvedTimes : undefined,
-      doctor.consultation_time,
+      sessions,
     );
 
     if (!removed) {

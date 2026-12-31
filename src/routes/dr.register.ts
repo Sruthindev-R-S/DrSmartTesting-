@@ -3,7 +3,8 @@ import prisma from '../config/prisma.js';
 import { hashPassword } from '../utils/argon2.js';
 import { generateOTP, hashOTP } from '../utils/email.otp.js';
 import { sendEmail } from '../services/email.send.js';
-import { parseConsultationTimes, parseTimePeriod } from '../utils/time.period.js';
+import { validateSchedule } from "../utils/doctor.schedule.js";
+import { BookingValidationError, parseConsultationTimes, parseTimePeriod } from '../utils/time.period.js';
 
 const router = Router();
 
@@ -44,7 +45,11 @@ router.post("/register", async (req: Request, res: Response) => {
       count: number;
     } = req.body;
 
-    if (!name || !email || !password || !phone_number || !available_days || !Number.isInteger(count) || count <= 0) {
+    const schedule = "schedule" in req.body ? validateSchedule(req.body.schedule) : undefined;
+    if (schedule && (available_days !== undefined || consultation_time !== undefined)) {
+      return res.status(400).json({ message: "Send schedule alone without available_days or consultation_time" });
+    }
+    if (!name || !email || !password || !phone_number || (!schedule && !available_days) || !Number.isInteger(count) || count <= 0) {
       return res.status(400).json({ message: "Missing required fields" });
     }
 
@@ -100,8 +105,8 @@ router.post("/register", async (req: Request, res: Response) => {
         status: false,
         phone_number,
         medical_qualifications: medical_qualifications ?? [],
-        available_days,
-        consultation_time: normalizedConsultationTime,
+        available_days: schedule ? Object.keys(schedule) : available_days,
+        consultation_time: schedule ?? normalizedConsultationTime,
         count,
       },
     });
@@ -132,6 +137,7 @@ router.post("/register", async (req: Request, res: Response) => {
     setTimingHeader();
     return res.status(201).json({ message: "verification email sent successfully"});
   } catch (error) {
+    if (error instanceof BookingValidationError) return res.status(400).json({ message: error.message });
     recordStep(`${currentStep} failed`);
     setTimingHeader();
     console.error(`[doctor-register] failed during ${currentStep} after ${Math.round(performance.now() - requestStartedAt)}ms`, error);

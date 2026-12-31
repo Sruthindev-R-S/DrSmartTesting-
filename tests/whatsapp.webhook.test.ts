@@ -80,7 +80,10 @@ describe("WhatsApp interactive booking flow", () => {
       id: 7,
       name: "Anita",
       available_days: ["Friday", "Saturday"],
-      consultation_time: ["10:00 AM - 02:00 PM", "04:00 PM - 06:00 PM"],
+      consultation_time: {
+        Friday: ["08:00 AM - 09:00 AM"],
+        Saturday: ["10:00 AM - 02:00 PM", "04:00 PM - 06:00 PM"],
+      },
       leave_dates: [
         "2026-12-18", // whole Friday cancelled
         { date: "2026-12-19", time: "10:00 AM - 02:00 PM" }, // Saturday morning cancelled
